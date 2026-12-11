@@ -10,7 +10,7 @@ namespace Ashura.ConverterWorker;
 
 internal static class NativeScriptRecovery
 {
-    public static void Restore(string project, IReadOnlyList<string> inputs, Action<string> log)
+    public static void Restore(string project, IReadOnlyList<string> inputs, Action<string> log, Action<byte[]>? inspectMetadata = null)
     {
         var scripts = Path.Combine(project, "Assets", "Scripts");
         if (!Directory.Exists(scripts)) return;
@@ -25,7 +25,9 @@ internal static class NativeScriptRecovery
             if (metadata == null || native == null) return;
             var directories = Directory.GetDirectories(scripts);
             var assemblies = directories.Select(path => Path.GetFileName(path) + ".dll").ToHashSet(StringComparer.Ordinal);
-            var methods = Metadata31.IndexSignatures(Read(metadata), assemblies, out var images, out _, includeInstances: true);
+            var metadataBytes = Read(metadata);
+            inspectMetadata?.Invoke(metadataBytes);
+            var methods = Metadata31.IndexSignatures(metadataBytes, assemblies, out var images, out _, includeInstances: true);
             if (methods.Count == 0) return;
             var image = new Arm64Image(Read(native));
             var calls = new Lazy<DirectCalls>(() => new DirectCalls(image, images, methods));

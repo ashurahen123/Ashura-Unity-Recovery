@@ -11,7 +11,7 @@
     <ApplicationIcon>..\Ashura.Client\Assets\app.ico</ApplicationIcon>
     <Product>Ashura APK 转 Unity</Product>
     <Company>Ashura</Company>
-    <Version>9.1.9</Version>
+    <Version>9.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +20,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="ThirdParty\GooglePlay\common-1.9.2.zip" LogicalName="Google.Play.Common.1.9.2" />
+    <EmbeddedResource Include="ThirdParty\GooglePlay\core-1.8.6.zip" LogicalName="Google.Play.Core.1.8.6" />
+    <EmbeddedResource Include="ThirdParty\Adjust\runtime-5.0.5.zip" LogicalName="Adjust.Runtime.5.0.5" />
+    <Compile Include="..\Ashura.ConverterWorker\BurstUnsafeLibrary.cs" Link="BurstUnsafeLibrary.cs" />
+    <Compile Include="..\Ashura.ConverterWorker\ReferenceContainerSources.cs" Link="ReferenceContainerSources.cs" />
+    <Compile Include="..\Ashura.ConverterWorker\EditorLibraryPackages.cs" Link="EditorLibraryPackages.cs" />
     <Compile Include="..\Ashura.ConverterWorker\NativeScriptRecovery.cs" Link="NativeScriptRecovery.cs" />
     <Compile Include="..\Ashura.ConverterWorker\AndroidPlayerSettings.cs" Link="AndroidPlayerSettings.cs" />
     <Compile Include="..\Ashura.ConverterWorker\OfflineUnityProjectSanitizer.cs" Link="OfflineUnityProjectSanitizer.cs" />

@@ -1758,14 +1758,20 @@ namespace ICSharpCode.Decompiler.Ast {
 				// class/struct must be first
 				if (gp.HasReferenceTypeConstraint)
 					c.BaseTypes.Add(new PrimitiveType("class"));
-				if (gp.HasNotNullableValueTypeConstraint)
-					c.BaseTypes.Add(new PrimitiveType("struct"));
+				if (gp.HasNotNullableValueTypeConstraint) {
+					bool unmanaged = gp.CustomAttributes.Any(a => a.AttributeType.Compare(systemRuntimeCompilerServicesString, isUnmanagedAttributeString))
+						|| gp.GenericParamConstraints.Any(cst => cst.Constraint is TypeSpec spec &&
+							spec.TypeSig is CModReqdSig mod && mod.Modifier.FullName == "System.Runtime.InteropServices.UnmanagedType" &&
+							mod.Next.FullName == "System.ValueType");
+					c.BaseTypes.Add(new PrimitiveType(unmanaged ? "unmanaged" : "struct"));
+				}
 
 				for (int j = 0; j < gp.GenericParamConstraints.Count; j++) {
 					var constraintType = gp.GenericParamConstraints[j];
 					if (constraintType.Constraint == null)
 						continue;
-					if (gp.HasNotNullableValueTypeConstraint && constraintType.Constraint.Compare(systemString, valueTypeString))
+					if (gp.HasNotNullableValueTypeConstraint && (constraintType.Constraint.Compare(systemString, valueTypeString)
+						|| constraintType.Constraint is TypeSpec spec && spec.TypeSig.RemovePinnedAndModifiers().FullName == "System.ValueType"))
 						continue;
 					c.BaseTypes.Add(ConvertType(constraintType.Constraint, stringBuilder));
 				}

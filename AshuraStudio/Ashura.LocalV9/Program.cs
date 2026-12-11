@@ -288,8 +288,14 @@ static ConversionResult ConvertSingleTarget(
 
         logger.Step("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
-        NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
+        bool matchesBurst = false;
+        NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); },
+            metadata => matchesBurst = keepSdks && BurstUnsafeLibrary.MatchesPackage(metadata));
+        if (matchesBurst) BurstUnsafeLibrary.Restore(projectRoot, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
+        if (keepSdks)
+            EditorLibraryPackages.Restore(projectRoot, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
         var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => { Console.WriteLine($"    {msg}"); logger.EmitTelemetry(msg); }, !keepSdks);
+
 
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts", "Assembly-CSharp"));
         string auditSummary = audit.Describe();
@@ -323,7 +329,7 @@ static ConversionResult ConvertSingleTarget(
         Console.WriteLine($"  目标 Unity 版本：{unityVer}");
         Console.WriteLine($"  核心资产统计  ：{summary.TotalScripts} 个 C# 脚本 | {summary.TotalScenes} 个场景 | {summary.TotalPrefabs} 个预制体");
         Console.WriteLine($"  Shader 重构   ：总计 {summary.TotalShaders} 个（原版 {summary.OriginalShaders} / 双管线重构 {summary.ReconstructedDualRpShaders} / 裸 Dummy {summary.RemainingBareDummyShaders} / 结构错 {summary.ShaderStructuralErrors}）");
-        Console.WriteLine($"  纯净度校验    ：包清单已修改={summary.CleanedManifest} | 清除云端绑定={summary.CleanedProjectSettings} | 工具残留={summary.RemainingCpp2IlRefs}");
+        Console.WriteLine($"  纯净度校验    ：清洗阶段移除包依赖={summary.CleanedManifest} | 清除云端绑定={summary.CleanedProjectSettings} | 工具残留={summary.RemainingCpp2IlRefs}");
         Console.WriteLine("  提示：打开 Unity Hub → Add project from disk → 选中上方工程目录。");
         Console.WriteLine("======================================================================");
         Console.ResetColor();

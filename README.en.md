@@ -55,9 +55,10 @@
   - Independently parses Android ELF64 `PT_GNU_EH_FRAME`, CIE/FDE records, and LSDA call-site tables (`Arm64ExceptionMap`) to reconnect protected call ranges and landing pads into managed `try / catch` blocks (`Arm64ManagedCatch`), distinguishing typed catches (e.g., `InvalidOperationException` vs `ArgumentException`).
 - **Coroutines, Closures, Memory Layout & References**:
   - Preserves compiler-generated `IEnumerator.Reset`, `Dispose`, and cancellation cleanup instead of hollowing them out; recovers concrete receiver subtypes from SSA single-def field loads for `WaitUntil` predicates and physics updates.
-  - Preserves explicit `[StructLayout]` / `[FieldOffset]` on stripped assemblies and forwards `ref` / `ref readonly` return expressions without triggering `CS8150`.
-- **Dual-RP Shaders, Android Settings & Unity UI Visibility**:
+  - Preserves explicit `[StructLayout]` / `[FieldOffset]` on stripped assemblies, reconstructs `[FixedBuffer]` fields into C# `unsafe fixed` buffers (`CS1716`), emits `where T : unmanaged` constraints (`CS8377`), preserves enclosing backing fields accessed by nested state machines, and forwards `ref` / `ref readonly` return expressions without triggering `CS8150`.
+- **Dual-RP Shaders, Official SDK/UPM Restoration & Unity UI Visibility**:
   - Preserves serialized SubShader `Queue` offsets, `RenderType` tags, and per-pass Forward/Shadow `Cull` states (including `[_Cull]` property bindings), achieving `0` pixel diffs across `8 / 8` front/back culling verification views.
+  - **Official SDK & Package Restoration (v9.2.0)**: Bundles official runtime sources for `Adjust SDK 5.0.5`, `Google.Play.Common 1.9.2`, and `Google.Play.Core 1.8.6` while preserving component GUIDs ([`ThirdParty/SOURCES.md`](AshuraStudio/Ashura.LocalV9/ThirdParty/SOURCES.md)); maps pure-code Unity 2022.3 libraries (`Unity.Mathematics`, `Unity.Timeline`, `Newtonsoft.Json`) to UPM dependencies; and SHA-256-verified restores `Unity.Burst.Unsafe.dll` and `CoreRP 14.0.12` containers from local Unity caches when present.
   - Parses binary `AndroidManifest.xml` to pair Split-APKs (`base.apk` + `config.arm64_v8a.apk`) and restore `AndroidPlayerSettings` & active Android `QualitySettings`.
   - Preserves `private` accessibility on UnityEngine.UI members referencing internal engine types (`BaseRuntimePanel`), eliminating `CS0051`/`CS0052` PlayMode blockers.
 
@@ -65,7 +66,7 @@
 
 ## Ground-Truth Behavioral Verification Summary
 
-| Benchmark Suite | Legacy v9 Baseline | **Ashura v9.1.9 (Open-Source)** |
+| Benchmark Suite | Legacy v9 Baseline | **Ashura v9.2.0 (Open-Source)** |
 | :--- | :--- | :--- |
 | **Garden Full-Game Deterministic Replay** | Failed to compile (13 compiler errors) | **0 errors · `0 / 729` session diffs** (+ 36,864 flood-fill / 256 board / 960 undo checks) |
 | **Garden Android 324-Tap Device Replay** | Broken `GUI.matrix` (board offset & unclickable) | **63 frame pairs max RGB channel delta ≤ 2/255** (same as native rerun noise) |

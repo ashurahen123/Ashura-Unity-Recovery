@@ -79,6 +79,9 @@ namespace NetSpyAdapter
                     string code;
                     try
                     {
+                        // Inlined accessors in a nested state machine can still read/write the
+                        // enclosing type's storage directly. Keep that storage and its accessors.
+                        settings.AutomaticProperties = !UsesEnclosingBackingField(type);
                         code = DecompileType(module, type, settings, moduleContext);
                     }
                     catch (Exception ex)
@@ -117,6 +120,26 @@ namespace NetSpyAdapter
             StringBuilderDecompilerOutput output = new StringBuilderDecompilerOutput();
             astBuilder.GenerateCode(output);
             return SanitizeInvalidConstructs(output.GetText());
+        }
+
+        private static bool UsesEnclosingBackingField(TypeDef type)
+        {
+            foreach (var nested in type.NestedTypes)
+            {
+                foreach (var method in nested.Methods)
+                {
+                    if (method.Body == null) continue;
+                    foreach (var instruction in method.Body.Instructions)
+                    {
+                        if (!(instruction.Operand is IField field) ||
+                            !field.Name.String.EndsWith("k__BackingField", StringComparison.Ordinal)) continue;
+                        for (var owner = nested.DeclaringType; owner != null; owner = owner.DeclaringType)
+                            if (field.DeclaringType.FullName == owner.FullName) return true;
+                    }
+                }
+                if (UsesEnclosingBackingField(nested)) return true;
+            }
+            return false;
         }
 
         private static void SyncNestedGenericParameterNames(TypeDef type)

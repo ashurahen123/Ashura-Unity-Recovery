@@ -86,9 +86,10 @@
   - 独立解析 Android ELF64 `PT_GNU_EH_FRAME` 索引、CIE/FDE 与 LSDA Call-Site 表，将未出现在常规 CFG 中的受保护调用区间与异常着陆垫（Landing Pad）接入分析图，通过 `Arm64ManagedCatch` 识别托管异常分派类型（如分别区分 `InvalidOperationException` 与 `ArgumentException`），并安全合并相邻受保护区间、恢复 `try/catch` 块及尾部委托调用辨识。
 - **协程状态机、闭包接收者与结构体内存布局精确还原**
   - **`IEnumerator` 生命周期完整性**：不再将编译器生成的 `Reset`/`Dispose` 替换为裸空实现，完整保留 `NotSupportedException` 语义、取消清理逻辑以及 `WaitUntil` 闭包捕获接收者的 SSA 单定义子类类型。
-  - **显式 `StructLayout` / `FieldOffset` 与 `ref` / `ref readonly` 返回**：反编译剥离程序集时保留显式内存布局与重叠字段偏移（防止 union/interop 结构体读出错误数值），并修复引用返回调用按值降级引发的 `CS8150`。
-- **渲染管线与 Unity 引擎工程保真度**
+  - **显式 `StructLayout` / `FieldOffset`、`unsafe fixed` 缓冲区、`unmanaged` 约束与 `ref` 返回**：反编译剥离程序集时保留显式内存布局与重叠字段偏移；自动将 `[FixedBuffer]` 存储结构还原为标准 C# `unsafe fixed T field[N];`（消除 `CS1716`）；识别 `IsUnmanagedAttribute` / `modreq(UnmanagedType)` 并在静态泛型辅助方法中自动升级 `where T : unmanaged`（消除 `CS8377`）；保留嵌套状态机直接读写外层 `<Prop>k__BackingField` 的访问器结构，修复引用返回调用按值降级引发的 `CS8150`。
+- **渲染管线、标准库/SDK 官方运行时还原与 Unity 工程保真度**
   - **URP + Built-in 双管线可渲染 Shader**：在保留原始 Shader 名称、`Properties` 与 `.meta` GUID 的基础上，直接从序列化渲染状态恢复 SubShader `Queue` 偏移、`RenderType` 标签，以及 Forward Pass 与 ShadowCaster Pass 各自独立的正面/背面/双面及材质属性（`[_Cull]`）剔除状态，彻底消除粉红材质、透明遮挡错序与背面穿帮。
+  - **官方包与 SDK 运行时高保真还原（v9.2.0 新增）**：在保留全部组件脚本路径与 Unity GUID 的前提下，内嵌并自动还原 `Adjust SDK 5.0.5`、`Google.Play.Common 1.9.2`、`Google.Play.Core 1.8.6` 官方运行时源码（详见 [`ThirdParty/SOURCES.md`](AshuraStudio/Ashura.LocalV9/ThirdParty/SOURCES.md)）；对 Unity 2022.3 工程自动将 `Unity.Mathematics`、`Unity.Timeline`、`Newtonsoft.Json` 映射至标准 UPM 依赖，并支持基于 SHA-256 严格校验从本机 Unity 缓存还原 `Unity.Burst.Unsafe.dll` 及 `CoreRP 14.0.12`（`DynamicArray` / `ListBuffer` / `RenderGraph`）。
   - **Split-APK 自动配对与 Android 平台配置恢复**：解析二进制 `AndroidManifest.xml` 校验包名、`versionCode`、`versionCodeMajor` 与分包标志，自动配对 `base.apk` 元数据与 `config.arm64_v8a.apk` 原生映像，并完整恢复 `ProjectSettings.asset`（包名、版本号、Min/Target SDK、ARM64 ABI、IL2CPP 后端）及 `QualitySettings.asset` 激活画质档。
   - **`UnityEngine.UI` 内部类型可见性保护**：`SafeAssemblyPublicizingProcessor` 主动识别 Unity 引擎内部类型（如 `BaseRuntimePanel`），防止盲目公有化触发 `CS0051`/`CS0052` 阻断 Unity Editor 编译进入 PlayMode。
 
@@ -100,7 +101,7 @@
 
 > 验证原则：**原源码仅作为对照基线，转换器只接收编译后的 `.apk`**；原包与还原重打包在同一台 Android 模拟器（720×1280）或桌面 CLR 上接收完全相同的输入序列与随机种子。
 
-| 验证样本与测试项 | 旧版 v9 基线 | **新版 v9.1.9（当前开源版）** | 验证口径与说明 |
+| 验证样本与测试项 | 旧版 v9 基线 | **新版 v9.2.0（当前开源版）** | 验证口径与说明 |
 | :--- | :--- | :--- | :--- |
 | **Garden · 核心棋盘与整局回放** | ❌ **无法编译**（13 个编译错：`CS0019` / `CS1061` `List._items` / `CS0159`） | ✅ **0 编译错 · `0 / 729` 行差异** | 含 36,864 连通组、2,816 合并机会、256 刺猬棋盘、960 复活撤销、128 快照全 0 差异 |
 | **Garden · Android 真机 324 步整局画面** | ❌ Matrix4x4 退化导致棋盘偏移且首格点击无响应 | ✅ **63 组画面最大单通道差 ≤ 2/255** | 与原 APK 自身重复回放的渲染抖动同量级，0 玩法差异 |
@@ -117,7 +118,7 @@
 
 ### 2. 商业真实 XAPK 端到端实测对照（`Ragdoll+Shooting 0.51` · Unity 2022.3.67f2 · Split-APK）
 
-| 评估维度 | 旧版 v9 基线 | **新版 v9.1.9（当前开源版）** | 改进幅度 |
+| 评估维度 | 旧版 v9 基线 | **新版 v9.2.0（当前开源版）** | 改进幅度 |
 | :--- | :---: | :---: | :--- |
 | **`Assembly-CSharp` 还原成员数 / 实质非空成员** | 2,313 / 1,717 | **2,374 / 1,850** | 找回 **+61** 丢失成员，实质非空体 **+133** |
 | **`Assembly-CSharp` 空体数量 / 未解析标记** | 263 空体 / 99 标记 | **198 空体 / 92 标记** | 空体减少 **-65（-24.7%）**，标记减少 **-7** |

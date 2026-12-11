@@ -198,6 +198,16 @@ namespace NetSpyAdapter
                                     report.RecordFix(diag.Id);
                                 break;
 
+                            case "CS1716":
+                                if (TryPlanFixedBuffer(node, model, nodeRewrites))
+                                    report.RecordFix(diag.Id);
+                                break;
+
+                            case "CS8377":
+                                if (TryPlanUnmanagedParameterFix(node, model, nodeRewrites))
+                                    report.RecordFix(diag.Id);
+                                break;
+
                             case "CS0413":
                                 if (TryPlanUnconstrainedAsFix(node, nodeRewrites, ref tmpCounter))
                                     report.RecordFix(diag.Id);
@@ -1087,6 +1097,67 @@ namespace NetSpyAdapter
                 return m.WithModifiers(SyntaxFactory.TokenList(combined));
             };
             return true;
+        }
+
+        private static bool TryPlanFixedBuffer(SyntaxNode node, SemanticModel model,
+            Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> rewrites)
+        {
+            var attr = node.FirstAncestorOrSelf<AttributeSyntax>();
+            var field = attr?.FirstAncestorOrSelf<FieldDeclarationSyntax>();
+            if (field?.Parent is not StructDeclarationSyntax || field.Declaration.Variables.Count != 1 ||
+                attr.ArgumentList?.Arguments.Count != 2 || attr.ArgumentList.Arguments[0].Expression is not TypeOfExpressionSyntax element ||
+                model.GetSymbolInfo(attr).Symbol is not IMethodSymbol ctor ||
+                ctor.ContainingType.ToDisplayString() != "System.Runtime.CompilerServices.FixedBufferAttribute") return false;
+
+            var size = attr.ArgumentList.Arguments[1].Expression;
+            if (model.GetConstantValue(size).Value is not int length || length <= 0) return false;
+            var storage = model.GetTypeInfo(field.Declaration.Type).Type as INamedTypeSymbol;
+            var first = storage?.GetMembers("FixedElementField").OfType<IFieldSymbol>().SingleOrDefault();
+            if (first == null || first.IsStatic ||
+                !SymbolEqualityComparer.Default.Equals(first.Type, model.GetTypeInfo(element.Type).Type)) return false;
+
+            var variable = field.Declaration.Variables[0];
+            var fixedSize = SyntaxFactory.BracketedArgumentList(
+                SyntaxFactory.SingletonSeparatedList(SyntaxFactory.Argument(size.WithoutTrivia())));
+            var declaration = SyntaxFactory.VariableDeclaration(element.Type.WithoutTrivia(),
+                SyntaxFactory.SingletonSeparatedList(variable.WithArgumentList(fixedSize)));
+            var list = (AttributeListSyntax)attr.Parent;
+            var attributes = list.Attributes.Count == 1 ? field.AttributeLists.Remove(list)
+                : field.AttributeLists.Replace(list, list.WithAttributes(list.Attributes.Remove(attr)));
+            var modifiers = field.Modifiers;
+            if (!modifiers.Any(SyntaxKind.UnsafeKeyword)) modifiers = modifiers.Add(SyntaxFactory.Token(SyntaxKind.UnsafeKeyword));
+            var replacement = field.WithAttributeLists(attributes).WithDeclaration(declaration)
+                .WithModifiers(modifiers.Add(SyntaxFactory.Token(SyntaxKind.FixedKeyword)));
+            rewrites[field] = original => replacement.NormalizeWhitespace().WithTriviaFrom(original);
+            return true;
+        }
+
+        private static bool TryPlanUnmanagedParameterFix(SyntaxNode node, SemanticModel model,
+            Dictionary<SyntaxNode, Func<SyntaxNode, SyntaxNode>> rewrites)
+        {
+            // A parameter such as Buffer<T> requires the same unmanaged constraint on the
+            // caller's T. Only amend existing struct constraints on ordinary static helpers.
+            var parameter = node.FirstAncestorOrSelf<ParameterSyntax>();
+            var method = parameter?.FirstAncestorOrSelf<MethodDeclarationSyntax>();
+            if (parameter?.Type == null || method == null || model.GetDeclaredSymbol(method) is not IMethodSymbol owner ||
+                !owner.IsStatic || !owner.ContainingType.IsStatic) return false;
+            foreach (var syntax in parameter.Type.DescendantNodesAndSelf().OfType<GenericNameSyntax>())
+            {
+                if (model.GetTypeInfo(syntax).Type is not INamedTypeSymbol type) continue;
+                for (int i = 0; i < type.TypeArguments.Length; i++)
+                {
+                    if (!type.OriginalDefinition.TypeParameters[i].HasUnmanagedTypeConstraint ||
+                        type.TypeArguments[i] is not ITypeParameterSymbol argument ||
+                        !SymbolEqualityComparer.Default.Equals(owner, argument.ContainingSymbol)) continue;
+                    var clause = method.ConstraintClauses.FirstOrDefault(c => c.Name.Identifier.ValueText == argument.Name);
+                    var constraint = clause?.Constraints.OfType<ClassOrStructConstraintSyntax>()
+                        .FirstOrDefault(c => c.IsKind(SyntaxKind.StructConstraint));
+                    if (constraint == null || rewrites.ContainsKey(constraint)) continue;
+                    rewrites[constraint] = old => SyntaxFactory.TypeConstraint(SyntaxFactory.IdentifierName("unmanaged")).WithTriviaFrom(old);
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static bool TryPlanUnconstrainedAsFix(
