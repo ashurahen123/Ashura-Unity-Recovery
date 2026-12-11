@@ -12,6 +12,7 @@ internal sealed class ScriptAudit
     public int Empty { get; private set; }
     public int LiteralOrDefaultReturn { get; private set; }
     public int Other => Members - Marked - WithoutBody - Empty - LiteralOrDefaultReturn;
+    public List<string> ByValueReturnInRefMembers { get; } = new();
     public List<string> MarkedLocations { get; } = new();
 
     public string Describe() => Files == 0 ? "未找到默认游戏程序集的 C# 文件" :
@@ -51,6 +52,21 @@ internal sealed class ScriptAudit
     private void Count(string file, string directory, SyntaxNode node, BlockSyntax? body, ArrowExpressionClauseSyntax? arrow)
     {
         Members++;
+        var declaration = node is AccessorDeclarationSyntax ? node.Parent?.Parent : node;
+        bool returnsReference = declaration is MethodDeclarationSyntax { ReturnType: RefTypeSyntax } or
+            PropertyDeclarationSyntax { Type: RefTypeSyntax } or IndexerDeclarationSyntax { Type: RefTypeSyntax };
+        if (returnsReference)
+        {
+            // Returns inside lambdas and local functions belong to a separate signature.
+            var statements = body?.DescendantNodes(n => n is not (AnonymousFunctionExpressionSyntax or LocalFunctionStatementSyntax))
+                .OfType<ReturnStatementSyntax>();
+            if (arrow?.Expression is not (null or RefExpressionSyntax or ThrowExpressionSyntax) ||
+                statements?.Any(r => r.Expression is not (null or RefExpressionSyntax or ThrowExpressionSyntax)) == true)
+            {
+                int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                ByValueReturnInRefMembers.Add($"{Path.GetRelativePath(directory, file)}:{line}");
+            }
+        }
         if (node.DescendantTrivia().Any(IsMarker))
         {
             Marked++;

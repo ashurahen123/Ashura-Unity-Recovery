@@ -32,6 +32,7 @@ namespace ICSharpCode.NRefactory.CSharp {
 	public class ComposedType : AstType
 	{
 		public static readonly TokenRole RefRole = new TokenRole("ref");
+		public static readonly TokenRole ReadonlyRole = new TokenRole("readonly");
 		public static readonly TokenRole NullableRole = new TokenRole("?");
 		public static readonly TokenRole PointerRole = new TokenRole("*");
 		public static readonly Role<ArraySpecifier> ArraySpecifierRole = new Role<ArraySpecifier>("ArraySpecifier");
@@ -48,6 +49,11 @@ namespace ICSharpCode.NRefactory.CSharp {
 			set {
 				SetChildByRole(RefRole, value ? new CSharpTokenNode(TextLocation.Empty, null) : null);
 			}
+		}
+
+		public bool HasRefReadonlySpecifier {
+			get { return !GetChildByRole(ReadonlyRole).IsNull; }
+			set { SetChildByRole(ReadonlyRole, value ? new CSharpTokenNode(TextLocation.Empty, ReadonlyRole) : null); }
 		}
 
 		public AstType BaseType {
@@ -119,6 +125,7 @@ namespace ICSharpCode.NRefactory.CSharp {
 				&& this.HasNullableSpecifier == o.HasNullableSpecifier
 				&& this.PointerRank == o.PointerRank
 				&& this.HasRefSpecifier == o.HasRefSpecifier
+				&& this.HasRefReadonlySpecifier == o.HasRefReadonlySpecifier
 				&& this.BaseType.DoMatch(o.BaseType, match)
 				&& this.ArraySpecifiers.DoMatch(o.ArraySpecifiers, match);
 		}
@@ -127,7 +134,7 @@ namespace ICSharpCode.NRefactory.CSharp {
 		{
 			StringBuilder b = new StringBuilder();
 			if (this.HasRefSpecifier)
-				b.Append("ref ");
+				b.Append(HasRefReadonlySpecifier ? "ref readonly " : "ref ");
 			b.Append(this.BaseType.ToString());
 			if (this.HasNullableSpecifier)
 				b.Append('?');

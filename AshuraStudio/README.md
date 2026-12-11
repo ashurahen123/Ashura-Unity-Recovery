@@ -35,3 +35,5 @@ dotnet publish AshuraStudio/Ashura.LocalV9/Ashura.LocalV9.csproj -c Release -r w
 ```
 
 输出 JSON 按声明统计方法、构造函数、运算符和访问器。带导出器诊断注释的成员优先归入 Marked，并列出文件和行号。其他成员分别计入无方法体、空方法体、仅返回字面量或 default、其余成员。自动属性的分号访问器计入无方法体。合法的空实现也可能来自原游戏。没有标记只能说明没找到这些注释，判断行为是否等价还需要原包或源码对照。FilesWithSyntaxErrors 单独统计有语法错误的文件。
+
+ByValueReturnInRefMembers 单独列出签名要求返回引用、方法体却按值返回的成员位置，可用于排查 CS8150。这一项可与上述分类重叠。

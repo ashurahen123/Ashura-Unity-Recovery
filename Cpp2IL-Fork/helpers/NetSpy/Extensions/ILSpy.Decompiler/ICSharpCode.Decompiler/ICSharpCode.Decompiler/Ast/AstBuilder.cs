@@ -794,6 +794,7 @@ namespace ICSharpCode.Decompiler.Ast {
 					var m = typeDef.Methods[i];
 					if (m.Name == "Invoke") {
 						dd.ReturnType = ConvertType(m.ReturnType, stringBuilder, m.Parameters.ReturnParameter.ParamDef);
+						MarkReadOnlyReturn(dd.ReturnType, m);
 						dd.Parameters.AddRange(MakeParameters(Context.MetadataTextColorProvider, m, context.Settings, stringBuilder));
 						ConvertAttributes(dd, m.Parameters.ReturnParameter);
 						AddComment(dd, m, "Invoke");
@@ -1445,6 +1446,11 @@ namespace ICSharpCode.Decompiler.Ast {
 			return modifiers;
 		}
 
+		static void MarkReadOnlyReturn(AstType type, MethodDef method) {
+			if (type is ComposedType { HasRefSpecifier: true } reference && method != null)
+				reference.HasRefReadonlySpecifier = DnlibExtensions.HasIsReadOnlyAttribute(method.Parameters.ReturnParameter.ParamDef);
+		}
+
 		bool IsReadonlyMember(MethodDef methodDef)
 		{
 			return methodDef != null && !methodDef.IsStatic && DnlibExtensions.HasIsReadOnlyAttribute(methodDef);
@@ -1644,6 +1650,7 @@ namespace ICSharpCode.Decompiler.Ast {
 			EntityDeclaration returnValue = astMethod;
 			astMethod.AddAnnotation(methodDef);
 			astMethod.ReturnType = ConvertType(methodDef.ReturnType, stringBuilder, methodDef.Parameters.ReturnParameter.ParamDef);
+			MarkReadOnlyReturn(astMethod.ReturnType, methodDef);
 			string name = methodDef.Name;
 			if (IsExplicitInterfaceImplementation(methodDef)) {
 				var lastDot = name.LastIndexOf('.');
@@ -1712,8 +1719,6 @@ namespace ICSharpCode.Decompiler.Ast {
 				AddComment(op, methodDef);
 				return op;
 			}
-			if (DnlibExtensions.HasIsReadOnlyAttribute(methodDef.Parameters.ReturnParameter.ParamDef))
-				astMethod.Modifiers |= Modifiers.Readonly;
 			AddComment(returnValue, methodDef);
 
 			if (methodDef.IsOther)
@@ -1923,6 +1928,7 @@ namespace ICSharpCode.Decompiler.Ast {
 
 			astProp.NameToken = Identifier.Create(name).WithAnnotation(propDef);
 			astProp.ReturnType = ConvertType(propDef.PropertySig.GetRetType(), stringBuilder, propDef);
+			MarkReadOnlyReturn(astProp.ReturnType, propDef.GetMethod);
 
 			// Se ia din astProp.Modifiers, nu din max(getterRank, setterRank), fiindca blocul de mai sus
 			// poate sa fi inlocuit vizibilitatea cu cea a proprietatii de baza.
@@ -1976,8 +1982,6 @@ namespace ICSharpCode.Decompiler.Ast {
 			if(accessor != null && !accessor.HasOverrides && accessor.DeclaringType != null && !accessor.DeclaringType.IsInterface)
 				if (accessor.IsVirtual == accessor.IsNewSlot)
 					SetNewModifier(member);
-			if (accessor is not null && DnlibExtensions.HasIsReadOnlyAttribute(accessor.Parameters.ReturnParameter.ParamDef))
-				astProp.Modifiers |= Modifiers.Readonly;
 			if (propDef.SetMethod != null)
 				AddComment(astProp, propDef.SetMethod, "set");
 			if (propDef.GetMethod != null)

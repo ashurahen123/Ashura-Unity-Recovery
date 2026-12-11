@@ -1371,6 +1371,12 @@ namespace ICSharpCode.Decompiler.Ast {
 					case ILCode.Readonly: return InlineAssembly(byteCode, args);
 				case ILCode.Ret:
 					if (methodDef.HasReturnValue()) {
+						var value = byteCode.Arguments[0];
+						if (methodDef.ReturnType.RemovePinnedAndModifiers() is ByRefSig &&
+							arg1 is not DirectionExpression &&
+							value.Code is ILCode.Call or ILCode.Callvirt or ILCode.CallGetter or ILCode.CallvirtGetter &&
+							value.Operand is IMethod callee && callee.MethodSig?.RetType.RemovePinnedAndModifiers() is ByRefSig)
+							return new Ast.ReturnStatement { Expression = MakeRef(arg1) };
 						return new Ast.ReturnStatement { Expression = arg1 };
 					} else {
 						return new Ast.ReturnStatement();

@@ -3010,6 +3010,7 @@ namespace ICSharpCode.NRefactory.CSharp {
 			StartNode(composedType);
 			if (composedType.HasRefSpecifier) {
 				WriteKeyword(ComposedType.RefRole);
+				if (composedType.HasRefReadonlySpecifier) WriteKeyword(ComposedType.ReadonlyRole);
 			}
 			composedType.BaseType.AcceptVisitor(this);
 			if (composedType.HasNullableSpecifier) {
