@@ -89,7 +89,7 @@ public static class ConstantDataRecovery
             {
                 var constant = (MemoryOperand)instruction.Operands[1];
 
-                if (!TryReadConstant(binary, ranges, unchecked((ulong)constant.Addend), out var value))
+                if (!TryReadConstant(binary, ranges, unchecked((ulong)constant.Addend), 4, out var value))
                     continue;
 
                 instruction.SetOperand(1, new Immediate(value));
@@ -102,7 +102,7 @@ public static class ConstantDataRecovery
             {
                 var constant = (MemoryOperand)instruction.Operands[1];
 
-                if (!TryReadConstant(binary, ranges, unchecked((ulong)constant.Addend), out var value))
+                if (!TryReadConstant(binary, ranges, unchecked((ulong)constant.Addend), instruction.NativeOperandBits == 64 ? 8 : 4, out var value))
                     continue;
 
                 instruction.SetOperand(1, new Immediate(value));
@@ -130,20 +130,20 @@ public static class ConstantDataRecovery
     private static bool IsLaneRegister(string? name) =>
         IsXmmRegister(name) && name!.Length >= 6 && name[^2] == '_' && name[^1] is '1' or '2' or '3';
 
-    private static bool TryReadConstant(Il2CppBinary binary, ReadOnlyRange[] ranges, ulong address, out long value)
+    private static bool TryReadConstant(Il2CppBinary binary, ReadOnlyRange[] ranges, ulong address, int width, out long value)
     {
         foreach (var range in ranges)
         {
-            if (address < range.Start || address + 4 > range.End)
+            if (address < range.Start || address >= range.End || range.End - address < (ulong)width)
                 continue;
 
             var raw = binary.GetRawBinaryContent();
             var offset = range.RawStart + (long)(address - range.Start);
 
-            if (offset < 0 || offset + 4 > raw.Length)
+            if (offset < 0 || offset > raw.Length - width)
                 break;
 
-            value = U32(raw, (int)offset);
+            value = width == 8 ? unchecked((long)U64(raw, (int)offset)) : U32(raw, (int)offset);
             return true;
         }
 

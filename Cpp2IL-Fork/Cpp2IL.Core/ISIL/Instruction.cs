@@ -154,6 +154,7 @@ public class Instruction : IOperand
             case OpCode.Not:
             case OpCode.FloatTruncate:
             case OpCode.FloatFraction:
+            case OpCode.FloatSquareRoot:
             case OpCode.FloatFloor:
             case OpCode.FloatCeiling:
             case OpCode.ArmFloatToSigned:
@@ -205,7 +206,7 @@ public class Instruction : IOperand
         var sources = OpCode switch
         {
             OpCode.Move or OpCode.ConditionalJump
-                or OpCode.FloatTruncate or OpCode.FloatFraction or OpCode.FloatFloor or OpCode.FloatCeiling or OpCode.ArmFloatToSigned
+                or OpCode.FloatTruncate or OpCode.FloatFraction or OpCode.FloatFloor or OpCode.FloatCeiling or OpCode.FloatSquareRoot or OpCode.ArmFloatToSigned
                 or OpCode.ShiftStack or OpCode.Not or OpCode.Negate
                 or OpCode.Newobj
                 => [_operands[1]],

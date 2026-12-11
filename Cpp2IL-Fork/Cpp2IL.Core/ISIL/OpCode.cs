@@ -151,5 +151,6 @@ public enum OpCode
     FloatFraction,
     FloatFloor,
     FloatCeiling,
-    ArmFloatToSigned
+    ArmFloatToSigned,
+    FloatSquareRoot
 }

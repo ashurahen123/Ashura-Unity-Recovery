@@ -1441,6 +1441,10 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
                 converted.NativeOperandBits = instruction.Op0Reg <= Arm64Register.W30 && instruction.Op0Reg >= Arm64Register.W0 ? 32 : 64;
                 converted.NativeFloatBits = RegisterFloatBits(instruction.Op1Reg);
                 break;
+            case Arm64Mnemonic.FSQRT when RegisterFloatBits(instruction.Op0Reg) is 32 or 64:
+                Add(address, OpCode.FloatSquareRoot, ConvertOperand(instruction, 0), ConvertOperand(instruction, 1))
+                    .NativeFloatBits = RegisterFloatBits(instruction.Op0Reg);
+                break;
             case Arm64Mnemonic.FRINTP or Arm64Mnemonic.FRINTM when RegisterFloatBits(instruction.Op0Reg) != 0:
                 Add(address, instruction.Mnemonic == Arm64Mnemonic.FRINTP ? OpCode.FloatCeiling : OpCode.FloatFloor,
                     ConvertOperand(instruction, 0), ConvertOperand(instruction, 1)).NativeFloatBits = RegisterFloatBits(instruction.Op0Reg);

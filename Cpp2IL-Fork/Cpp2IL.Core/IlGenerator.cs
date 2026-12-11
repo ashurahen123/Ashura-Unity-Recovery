@@ -2115,7 +2115,7 @@ public static class IlGenerator
                 StoreToOperand(instruction.Operands[0], method, locals, writeLine);
                 break;
 
-            case OpCode.FloatTruncate or OpCode.FloatFloor or OpCode.FloatCeiling or OpCode.FloatFraction:
+            case OpCode.FloatTruncate or OpCode.FloatFloor or OpCode.FloatCeiling or OpCode.FloatFraction or OpCode.FloatSquareRoot:
             {
                 var factory = module.CorLibTypeFactory;
                 var systemMath = factory.CorLibScope.CreateTypeReference("System", "Math");
@@ -2144,7 +2144,7 @@ public static class IlGenerator
                 }
                 else
                 {
-                    string operation = instruction.OpCode switch { OpCode.FloatFloor => "Floor", OpCode.FloatCeiling => "Ceiling", _ => "Truncate" };
+                    string operation = instruction.OpCode switch { OpCode.FloatFloor => "Floor", OpCode.FloatCeiling => "Ceiling", OpCode.FloatSquareRoot => "Sqrt", _ => "Truncate" };
                     instructions.Add(CilOpCodes.Call, systemMath.CreateMemberReference(operation, MethodSignature.CreateStatic(factory.Double, [factory.Double])));
                 }
                 if (instruction.NativeFloatBits == 32) instructions.Add(CilOpCodes.Conv_R4);

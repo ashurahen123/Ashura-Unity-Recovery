@@ -2158,7 +2158,7 @@ public static class LocalVariables
                         changed |= SetTypeIfUnknown(converted, instruction.NativeOperandBits == 64
                             ? method.AppContext.SystemTypes.SystemInt64Type : method.AppContext.SystemTypes.SystemInt32Type);
                     break;
-                case OpCode.FloatTruncate or OpCode.FloatFraction or OpCode.FloatFloor or OpCode.FloatCeiling:
+                case OpCode.FloatTruncate or OpCode.FloatFraction or OpCode.FloatFloor or OpCode.FloatCeiling or OpCode.FloatSquareRoot:
                     changed |= PropagateArithmetic(instruction, method, addressed, bitwiseOrShift);
                     break;
                 case OpCode.Negate:
