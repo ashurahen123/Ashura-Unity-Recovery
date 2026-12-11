@@ -11,12 +11,16 @@ internal sealed class ScriptAudit
     public int WithoutBody { get; private set; }
     public int Empty { get; private set; }
     public int LiteralOrDefaultReturn { get; private set; }
-    public int Other => Members - Marked - WithoutBody - Empty - LiteralOrDefaultReturn;
+    public int ThrowOnly { get; private set; }
+    public List<string> ThrowOnlyLocations { get; } = new();
+    public sealed record Diagnostic(string File, int Line, string Kind, string Message);
+    public List<Diagnostic> Diagnostics { get; } = new();
+    public int Other => Members - Marked - WithoutBody - Empty - LiteralOrDefaultReturn - ThrowOnly;
     public List<string> ByValueReturnInRefMembers { get; } = new();
     public List<string> MarkedLocations { get; } = new();
 
     public string Describe() => Files == 0 ? "未找到默认游戏程序集的 C# 文件" :
-        $"Assembly-CSharp · {Members} 个成员，{Marked} 个带未解析标记，{Empty} 个空体";
+        $"Assembly-CSharp · {Members} 个成员，{Marked} 个带未解析标记，{Empty} 个空体，{ThrowOnly} 个仅抛异常，{LiteralOrDefaultReturn} 个仅返回常量或默认值（静态统计）";
 
     public static ScriptAudit Read(string directory)
     {
@@ -29,6 +33,17 @@ internal sealed class ScriptAudit
             audit.Files++;
             if (root.ContainsDiagnostics && tree.GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
                 audit.FilesWithSyntaxErrors++;
+            var relativeFile = Path.GetRelativePath(directory, file);
+            foreach (var trivia in root.DescendantTrivia().Where(IsMarker))
+            {
+                var comment = trivia.ToString();
+                int end = trivia.IsKind(SyntaxKind.MultiLineCommentTrivia) && comment.EndsWith("*/", StringComparison.Ordinal)
+                    ? comment.Length - 2 : comment.Length;
+                var text = comment.AsSpan(2, end - 2).Trim();
+                int bracket = text.IndexOf(']');
+                int line = trivia.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                audit.Diagnostics.Add(new(relativeFile, line, text[1..bracket].ToString(), text[(bracket + 1)..].Trim().ToString()));
+            }
             foreach (var node in root.DescendantNodes())
             {
                 switch (node)
@@ -74,11 +89,18 @@ internal sealed class ScriptAudit
             MarkedLocations.Add($"{Path.GetRelativePath(directory, file)}:{line}");
         }
         else if (body == null && arrow == null) WithoutBody++;
-        else if (body?.Statements.Count == 0) Empty++;
+        else if (body?.Statements.Count == 0 || body?.Statements is [ReturnStatementSyntax { Expression: null }]) Empty++;
         else
         {
             var returned = arrow?.Expression ?? (body?.Statements is [ReturnStatementSyntax statement] ? statement.Expression : null);
-            if (returned is LiteralExpressionSyntax or DefaultExpressionSyntax) LiteralOrDefaultReturn++;
+            while (returned is ParenthesizedExpressionSyntax wrapped) returned = wrapped.Expression;
+            if (body?.Statements is [ThrowStatementSyntax] || returned is ThrowExpressionSyntax)
+            {
+                ThrowOnly++;
+                int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+                ThrowOnlyLocations.Add($"{Path.GetRelativePath(directory, file)}:{line}");
+            }
+            else if (returned is LiteralExpressionSyntax or DefaultExpressionSyntax) LiteralOrDefaultReturn++;
         }
     }
 

@@ -92,11 +92,12 @@ if (desktop)
         Console.Error.WriteLine("--gui 可搭配安装包路径使用。请在命令行模式使用其他选项。");
         return 2;
     }
-    DesktopWindow.Run(inputTargets, (path, progress) =>
+    DesktopWindow.Run(inputTargets, (path, opts, progress, telemetry) =>
     {
         logger.Progress = progress;
-        try { return ConvertSingleTarget(path, null, false, false, true, logger); }
-        finally { logger.Progress = null; }
+        logger.Telemetry = telemetry;
+        try { return ConvertSingleTarget(path, opts.OutputParentDirectory, opts.OutputParentDirectory != null, opts.MakeZip, !opts.StripSdks, logger); }
+        finally { logger.Progress = null; logger.Telemetry = null; }
     });
     return 0;
 }
@@ -287,8 +288,8 @@ static ConversionResult ConvertSingleTarget(
 
         logger.Step("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
-        NativeScriptRecovery.Restore(projectRoot, loadPaths, Console.WriteLine);
-        var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => Console.WriteLine($"    {msg}"), !keepSdks);
+        NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
+        var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => { Console.WriteLine($"    {msg}"); logger.EmitTelemetry(msg); }, !keepSdks);
 
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts", "Assembly-CSharp"));
         string auditSummary = audit.Describe();
@@ -328,7 +329,21 @@ static ConversionResult ConvertSingleTarget(
         Console.ResetColor();
 
         Console.WriteLine(auditSummary);
-        return new ConversionResult(outputProjectDir, auditSummary);
+        logger.EmitTelemetry($"[完成] Unity {unityVer} | {summary.TotalScripts} 脚本 / {summary.TotalScenes} 场景 / {summary.TotalPrefabs} 预制体 / {summary.TotalShaders} Shader");
+        logger.EmitTelemetry($"[审计] {auditSummary}");
+        return new ConversionResult(
+            outputProjectDir,
+            auditSummary,
+            unityVer,
+            sw.Elapsed,
+            outZipPath,
+            summary.TotalScripts,
+            summary.TotalScenes,
+            summary.TotalPrefabs,
+            summary.TotalShaders,
+            summary.ReconstructedDualRpShaders,
+            summary.RemainingBareDummyShaders,
+            audit);
     }
     finally
     {
@@ -427,11 +442,26 @@ static void TryOpenFolder(string path)
     catch { }
 }
 
-internal sealed record ConversionResult(string Directory, string AuditSummary);
+internal sealed record ConversionResult(
+    string Directory,
+    string AuditSummary,
+    string UnityVersion,
+    TimeSpan Elapsed,
+    string? ZipPath,
+    int TotalScripts,
+    int TotalScenes,
+    int TotalPrefabs,
+    int TotalShaders,
+    int ReconstructedShaders,
+    int BareDummyShaders,
+    ScriptAudit Audit);
 
 sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
 {
     public Action<string>? Progress { get; set; }
+    public Action<string>? Telemetry { get; set; }
+
+    public void EmitTelemetry(string message) => Telemetry?.Invoke(message);
 
     public void Step(string tag, string message)
     {
@@ -462,18 +492,23 @@ sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
                 || msg.StartsWith("Key function addresses found", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine($"    [IL2CPP] {msg}");
+                Telemetry?.Invoke($"[IL2CPP] {msg}");
             }
         }
         else if (category == LogCategory.Import)
         {
             if (msg.Contains("found Unity version:", StringComparison.OrdinalIgnoreCase))
+            {
                 Console.WriteLine($"    [引擎] {msg}");
+                Telemetry?.Invoke($"[引擎] {msg}");
+            }
         }
         else if (category == LogCategory.Export)
         {
             if (msg.StartsWith("Exporting to Unity version", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine($"    [导出] {msg}");
+                Telemetry?.Invoke($"[导出] {msg}");
             }
             else if (msg.StartsWith("Decompiling ", StringComparison.OrdinalIgnoreCase))
             {
@@ -482,15 +517,18 @@ sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
                 {
                     int n = Interlocked.Increment(ref _asmCount);
                     Console.WriteLine($"    [脚本 #{n}] 正在重建程序集: {asm}");
+                    Telemetry?.Invoke($"[脚本 #{n}] 正在重建程序集: {asm}");
                 }
             }
             else if (msg.StartsWith("[RoslynSafeFix]", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("    [脚本] 已完成脚本编译修正");
+                Telemetry?.Invoke("[脚本] 已完成脚本编译修正");
             }
             else if (msg.StartsWith("Finished exporting assets", StringComparison.OrdinalIgnoreCase))
             {
                 Console.WriteLine("    [导出] 场景、预制体、资源与脚本导出完成");
+                Telemetry?.Invoke("[导出] 场景、预制体、资源与脚本导出完成");
             }
         }
     }

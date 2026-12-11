@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="330" viewBox="0 0 1200 330" fill="none">
+  <defs>
+    <linearGradient id="rmBg" x1="0" y1="0" x2="1200" y2="330" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#060A16"/>
+      <stop offset="100%" stop-color="#0C1428"/>
+    </linearGradient>
+    <linearGradient id="lineGrad" x1="60" y1="90" x2="1140" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#34D399"/>
+      <stop offset="48%" stop-color="#38E8FF"/>
+      <stop offset="76%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="330" rx="20" fill="url(#rmBg)" stroke="#1E2C47" stroke-width="1.3"/>
+
+  <!-- Header -->
+  <text x="36" y="42" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="20" font-weight="800">技术演进路线图（Engineering Roadmap）</text>
+  <text x="36" y="64" fill="#94A3B8" font-family="Consolas, Microsoft YaHei UI, sans-serif" font-size="12">FROM HYBRID RECOVERY PIPELINE TO FULLY INDEPENDENT CLEAN-ROOM UNITY IL2CPP RECONSTRUCTION ENGINE</text>
+
+  <!-- Progress rail -->
+  <line x1="70" y1="98" x2="1130" y2="98" stroke="url(#lineGrad)" stroke-width="3" stroke-linecap="round"/>
+
+  <!-- Phase 1 -->
+  <circle cx="170" cy="98" r="10" fill="#34D399"/>
+  <path d="M165.5 98 L168.8 101.3 L175 94.8" stroke="#050814" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="36" y="122" width="268" height="184" rx="14" fill="#0F172A" stroke="#34D399" stroke-opacity="0.45" stroke-width="1.2"/>
+  <rect x="52" y="136" width="84" height="20" rx="10" fill="#34D399" fill-opacity="0.18"/>
+  <text x="94" y="150" text-anchor="middle" fill="#34D399" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 1 · DONE</text>
+  <text x="52" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">本地全栈工程恢复基座</text>
+  <text x="52" y="202" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 彻底脱离云端服务器与授权锁</text>
+  <text x="52" y="222" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 支持 APK/APKS/XAPK 与 Split 配对</text>
+  <text x="52" y="242" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 双管线 URP/Built-in Shader 重构</text>
+  <text x="52" y="262" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 离线无权柄清洗与单文件 EXE 交付</text>
+  <text x="52" y="288" fill="#34D399" font-family="Consolas, sans-serif" font-size="10.5">STATUS: RELEASED (v9.0.0)</text>
+
+  <!-- Phase 2 -->
+  <circle cx="456" cy="98" r="10" fill="#38E8FF"/>
+  <path d="M451.5 98 L454.8 101.3 L461 94.8" stroke="#050814" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="322" y="122" width="268" height="184" rx="14" fill="#0F172A" stroke="#38E8FF" stroke-opacity="0.50" stroke-width="1.3"/>
+  <rect x="338" y="136" width="96" height="20" rx="10" fill="#38E8FF" fill-opacity="0.18"/>
+  <text x="386" y="150" text-anchor="middle" fill="#38E8FF" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 2 · v9.1.9</text>
+  <text x="338" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">实机行为等价与精准修复</text>
+  <text x="338" y="202" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• ARM64 X8 结构体 / 向量返回通道</text>
+  <text x="338" y="222" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• ELF .eh_frame 托管分类异常恢复</text>
+  <text x="338" y="242" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 协程取消/跨场景等待 + 浮点/FSQRT</text>
+  <text x="338" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• Shader 队列/分通道剔除 &amp; UI 可见性</text>
+  <text x="338" y="288" fill="#38E8FF" font-family="Consolas, sans-serif" font-size="10.5">STATUS: VERIFIED ON ANDROID</text>
+
+  <!-- Phase 3 -->
+  <circle cx="742" cy="98" r="10" fill="#0F172A" stroke="#818CF8" stroke-width="3"/>
+  <circle cx="742" cy="98" r="4" fill="#818CF8"/>
+  <rect x="608" y="122" width="268" height="184" rx="14" fill="#0F172A" stroke="#818CF8" stroke-opacity="0.52" stroke-width="1.3"/>
+  <rect x="624" y="136" width="110" height="20" rx="10" fill="#818CF8" fill-opacity="0.20"/>
+  <text x="679" y="150" text-anchor="middle" fill="#A5B4FC" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 3 · ACTIVE</text>
+  <text x="624" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">核心模块逐层自研替换</text>
+  <text x="624" y="202" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 扩展 Ashura.NativeRecovery 至多块 SSA</text>
+  <text x="624" y="222" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 嵌套 finally / 异常对象属性 / 多 catch</text>
+  <text x="624" y="242" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 覆盖 Metadata v27–v39 与泛型实例布局</text>
+  <text x="624" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 每替换一模块须通过双样本闭环回归</text>
+  <text x="624" y="288" fill="#A5B4FC" font-family="Consolas, sans-serif" font-size="10.5">STATUS: IN PROGRESS</text>
+
+  <!-- Phase 4 -->
+  <circle cx="1028" cy="98" r="10" fill="#0F172A" stroke="#64748B" stroke-width="2.5"/>
+  <rect x="894" y="122" width="270" height="184" rx="14" fill="#0D1426" stroke="#334155" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <rect x="910" y="136" width="114" height="20" rx="10" fill="#64748B" fill-opacity="0.20"/>
+  <text x="967" y="150" text-anchor="middle" fill="#94A3B8" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 4 · NEXT</text>
+  <text x="910" y="178" fill="#E2E8F0" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">全栈洁净自研与跨平台</text>
+  <text x="910" y="202" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 自研 Unity SerializedFile &amp; YAML 导出</text>
+  <text x="910" y="222" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 自研 ARM64 / ARMv7 / x64 反汇编中端</text>
+  <text x="910" y="242" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 复杂 URP / HDRP Shader 语义还原</text>
+  <text x="910" y="262" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• Windows / Linux / macOS 原生全平台</text>
+  <text x="910" y="288" fill="#64748B" font-family="Consolas, sans-serif" font-size="10.5">STATUS: ARCHITECTURAL GOAL</text>
+</svg>

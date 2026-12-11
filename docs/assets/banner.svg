@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1200" y2="340" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#050814"/>
+      <stop offset="50%" stop-color="#0A1226"/>
+      <stop offset="100%" stop-color="#070B18"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(220 75) rotate(22) scale(460 230)">
+      <stop offset="0%" stop-color="#38E8FF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#38E8FF" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="violetGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(970 95) rotate(-18) scale(470 250)">
+      <stop offset="0%" stop-color="#8B5CF6" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="emeraldGlow" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(620 325) scale(400 130)">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38E8FF"/>
+      <stop offset="55%" stop-color="#818CF8"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="titleGrad" x1="140" y1="70" x2="760" y2="135" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="60%" stop-color="#DFF8FF"/>
+      <stop offset="100%" stop-color="#C4B5FD"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#FFFFFF" stroke-opacity="0.03" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- Base container -->
+  <rect width="1200" height="340" rx="22" fill="url(#bgGrad)"/>
+  <rect width="1200" height="340" rx="22" fill="url(#grid)"/>
+  <rect width="1200" height="340" rx="22" fill="url(#cyanGlow)"/>
+  <rect width="1200" height="340" rx="22" fill="url(#violetGlow)"/>
+  <rect width="1200" height="340" rx="22" fill="url(#emeraldGlow)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="21" stroke="url(#accentGrad)" stroke-opacity="0.32" stroke-width="1.4"/>
+
+  <!-- Right-side compiler IR / ARM64->Unity schematic motif -->
+  <g opacity="0.92">
+    <!-- Subtle orbit & schematic traces -->
+    <circle cx="1028" cy="122" r="108" stroke="#38E8FF" stroke-opacity="0.11" stroke-width="1.2" stroke-dasharray="5 7"/>
+    <circle cx="1028" cy="122" r="74" stroke="#818CF8" stroke-opacity="0.20" stroke-width="1.2"/>
+    <path d="M895 72 L954 72 L974 92 M895 122 L954 122 M895 172 L954 172 L974 152" stroke="#38E8FF" stroke-opacity="0.35" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Left input hex badges -->
+    <rect x="815" y="58" width="80" height="26" rx="6" fill="#0F172A" stroke="#38E8FF" stroke-opacity="0.4"/>
+    <text x="855" y="75" text-anchor="middle" fill="#7EEEFF" font-family="Consolas, monospace" font-size="11" font-weight="700">ARM64 ELF</text>
+    <rect x="815" y="109" width="80" height="26" rx="6" fill="#0F172A" stroke="#818CF8" stroke-opacity="0.45"/>
+    <text x="855" y="126" text-anchor="middle" fill="#C4B5FD" font-family="Consolas, monospace" font-size="11" font-weight="700">ISIL / SSA</text>
+    <rect x="815" y="160" width="80" height="26" rx="6" fill="#0F172A" stroke="#34D399" stroke-opacity="0.45"/>
+    <text x="855" y="177" text-anchor="middle" fill="#6EE7B7" font-family="Consolas, monospace" font-size="11" font-weight="700">Dual-RP</text>
+    <!-- Center glowing isometric Unity cube -->
+    <circle cx="1028" cy="122" r="44" fill="#38E8FF" fill-opacity="0.06" stroke="#38E8FF" stroke-opacity="0.4" stroke-width="1.3"/>
+    <polygon points="1028,94 1052,107 1052,135 1028,149 1004,135 1004,107" fill="#0F172A" fill-opacity="0.7" stroke="#38E8FF" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M1004 107 L1028 121 L1052 107 M1028 121 L1028 149" stroke="#818CF8" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Decorative nodes -->
+    <circle cx="1116" cy="64" r="4" fill="#38E8FF" fill-opacity="0.85"/>
+    <circle cx="1104" cy="186" r="3.5" fill="#34D399" fill-opacity="0.9"/>
+    <circle cx="944" cy="184" r="3.5" fill="#818CF8" fill-opacity="0.85"/>
+  </g>
+
+  <!-- Brand emblem -->
+  <rect x="52" y="46" width="66" height="66" rx="18" fill="url(#accentGrad)"/>
+  <rect x="55" y="49" width="60" height="60" rx="15" fill="#070C1D" fill-opacity="0.22"/>
+  <path d="M70 96 L85 62 L100 96 M76 85 L94 85" stroke="#050814" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Status pill -->
+  <rect x="138" y="44" width="388" height="26" rx="13" fill="#38E8FF" fill-opacity="0.10" stroke="#38E8FF" stroke-opacity="0.42" stroke-width="1"/>
+  <circle cx="154" cy="57" r="4" fill="#34D399"/>
+  <text x="166" y="61" fill="#7EEEFF" font-family="Consolas, Segoe UI, sans-serif" font-size="12" font-weight="700" letter-spacing="0.6">OPEN-SOURCE · 100% LOCAL OFFLINE · WINDOWS x64 · v9.1.9</text>
+
+  <!-- Main Title -->
+  <text x="136" y="114" fill="url(#titleGrad)" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="42" font-weight="800" letter-spacing="0.4">Ashura Unity Recovery</text>
+
+  <!-- Subtitle -->
+  <text x="52" y="160" fill="#E2E8F0" font-family="Segoe UI, Microsoft YaHei UI, PingFang SC, sans-serif" font-size="18.5" font-weight="600">Unity IL2CPP 深度二进制语义恢复与本地离线完整工程重建引擎</text>
+  <text x="52" y="190" fill="#94A3B8" font-family="Segoe UI, Microsoft YaHei UI, PingFang SC, sans-serif" font-size="14">自研 ARM64 原生恢复 + 深度魔改 ISIL/SSA 管线 + Dual-RP 可渲染 Shader + 实机行为等价验证 · 开源零付费</text>
+
+  <!-- 4 Verified Engineering Metric Cards -->
+  <!-- Card 1 -->
+  <rect x="52" y="224" width="262" height="82" rx="14" fill="#0F172A" fill-opacity="0.92" stroke="#34D399" stroke-opacity="0.34" stroke-width="1.1"/>
+  <text x="70" y="256" fill="#34D399" font-family="Consolas, Segoe UI, sans-serif" font-size="22" font-weight="800">729 / 729</text>
+  <text x="194" y="254" fill="#6EE7B7" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12" font-weight="700">0 行为差异</text>
+  <text x="70" y="280" fill="#CBD5E1" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12.5">源码→APK→还原→重打包实机对照</text>
+  <text x="70" y="297" fill="#64748B" font-family="Consolas, sans-serif" font-size="10.5">Garden 整局 + 78 时钟 + 22 异常回调全一致</text>
+
+  <!-- Card 2 -->
+  <rect x="330" y="224" width="262" height="82" rx="14" fill="#0F172A" fill-opacity="0.92" stroke="#38E8FF" stroke-opacity="0.34" stroke-width="1.1"/>
+  <text x="348" y="256" fill="#38E8FF" font-family="Consolas, Segoe UI, sans-serif" font-size="22" font-weight="800">36,888 / 36,888</text>
+  <text x="348" y="280" fill="#CBD5E1" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12.5">ARM64 浮点 / FSQRT / 向量位级等价</text>
+  <text x="348" y="297" fill="#64748B" font-family="Consolas, sans-serif" font-size="10.5">接口返回向量 8,192/8,192 · 标量 FP 850/850</text>
+
+  <!-- Card 3 -->
+  <rect x="608" y="224" width="262" height="82" rx="14" fill="#0F172A" fill-opacity="0.92" stroke="#818CF8" stroke-opacity="0.36" stroke-width="1.1"/>
+  <text x="626" y="256" fill="#A5B4FC" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="21" font-weight="800">0 裸 Dummy</text>
+  <text x="756" y="254" fill="#C4B5FD" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12" font-weight="700">8/8 视角 0 差</text>
+  <text x="626" y="280" fill="#CBD5E1" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12.5">URP + Built-in 双管线 HLSL 重构</text>
+  <text x="626" y="297" fill="#64748B" font-family="Consolas, sans-serif" font-size="10.5">保留 Queue / RenderType / Forward+Shadow Cull</text>
+
+  <!-- Card 4 -->
+  <rect x="886" y="224" width="262" height="82" rx="14" fill="#0F172A" fill-opacity="0.92" stroke="#FBBF24" stroke-opacity="0.34" stroke-width="1.1"/>
+  <text x="904" y="256" fill="#FCD34D" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="21" font-weight="800">100% 本地离线</text>
+  <text x="904" y="280" fill="#CBD5E1" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="12.5">单文件 EXE + 完整源代码公开</text>
+  <text x="904" y="297" fill="#64748B" font-family="Consolas, sans-serif" font-size="10.5">GPL-3.0 · 零上传 · 零账号 · 内置静态审计</text>
+</svg>
