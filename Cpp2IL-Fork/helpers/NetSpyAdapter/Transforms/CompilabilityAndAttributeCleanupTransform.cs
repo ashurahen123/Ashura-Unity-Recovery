@@ -11,7 +11,7 @@ namespace NetSpyAdapter.Transforms
 {
     /// <summary>
     /// Fixes structural/compilability issues emitted by NetSpy on stripped Unity/IL2CPP assemblies:
-    /// 1) Strips stripped-out runtime-internal attributes (MethodImpl/StructLayout/FieldOffset/...) causing CS0234.
+    /// 1) Strips stripped-out runtime-internal attributes (MethodImpl/...) causing CS0234.
     /// 2) Drops redundant `using` directives pointing to escaped compiler/obfuscator namespaces (CS0246 under FullyQualifyAllTypes).
     /// 3) Removes illegal initializers on non-auto properties (CS8050).
     /// 4) Folds constant integer casts that overflow in checked context (CS0221 / CS0220).
@@ -25,8 +25,6 @@ namespace NetSpyAdapter.Transforms
         private static readonly HashSet<string> StrippableInternalAttributes = new HashSet<string>(StringComparer.Ordinal)
         {
             "System.Runtime.CompilerServices.MethodImplAttribute",
-            "System.Runtime.InteropServices.StructLayoutAttribute",
-            "System.Runtime.InteropServices.FieldOffsetAttribute",
             "System.Runtime.InteropServices.MarshalAsAttribute",
             "System.Runtime.InteropServices.InAttribute",
             "System.Runtime.InteropServices.OutAttribute",

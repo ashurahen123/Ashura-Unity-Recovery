@@ -11,7 +11,7 @@
     <ApplicationIcon>..\Ashura.Client\Assets\app.ico</ApplicationIcon>
     <Product>Ashura APK 转 Unity</Product>
     <Company>Ashura</Company>
-    <Version>9.1.3</Version>
+    <Version>9.1.4</Version>
   </PropertyGroup>
 
   <ItemGroup>
