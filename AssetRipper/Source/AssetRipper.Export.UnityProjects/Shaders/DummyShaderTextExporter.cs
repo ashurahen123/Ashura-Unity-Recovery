@@ -7,6 +7,7 @@ using AssetRipper.SourceGenerated.Subclasses.SerializedProperties;
 using AssetRipper.SourceGenerated.Subclasses.SerializedProperty;
 using AssetRipper.SourceGenerated.Subclasses.SerializedShader;
 using AssetRipper.SourceGenerated.Subclasses.SerializedSubShader;
+using AssetRipper.SourceGenerated.Subclasses.SerializedTagMap;
 using System.Text;
 
 namespace AssetRipper.Export.UnityProjects.Shaders;
@@ -174,7 +175,6 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 		string? tagQueue = null;
 		bool serializedTransparentBlend = false;
 		bool serializedAdditiveBlend = false;
-		bool serializedCullOff = false;
 		bool serializedZWriteOff = false;
 
 		if (parsedForm.SubShaders.Count > 0)
@@ -192,9 +192,8 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 				}
 			}
 
-			if (firstSub.Passes.Count > 0)
+			if (FindPass(firstSub, false) is { } firstPass)
 			{
-				ISerializedPass firstPass = firstSub.Passes[0];
 				foreach (KeyValuePair<Utf8String, Utf8String> kv in firstPass.Tags.Tags)
 				{
 					if (tagRenderType == null && kv.Key.String.Equals("RenderType", StringComparison.OrdinalIgnoreCase))
@@ -207,10 +206,6 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 					}
 				}
 
-				if (string.IsNullOrEmpty(firstPass.State.CullingName.String) && firstPass.State.CullingValue == CullMode.Off)
-				{
-					serializedCullOff = true;
-				}
 				if (string.IsNullOrEmpty(firstPass.State.ZWriteName.String) && firstPass.State.ZWriteValue == ZWrite.Off)
 				{
 					serializedZWriteOff = true;
@@ -382,7 +377,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 					? "Blend [_SrcBlend] [_DstBlend]"
 					: (serializedAdditiveBlend ? "Blend SrcAlpha One" : "Blend SrcAlpha OneMinusSrcAlpha");
 				zWriteLine = hasZWriteProp ? "ZWrite [_ZWrite]" : "ZWrite Off";
-				cullLine = hasCullProp ? "Cull [_Cull]" : (serializedCullOff ? "Cull Off" : null);
+				cullLine = hasCullProp ? "Cull [_Cull]" : null;
 				useLighting = shaderName.Contains("Water", StringComparison.OrdinalIgnoreCase)
 					|| shaderName.Contains("Glass", StringComparison.OrdinalIgnoreCase);
 				break;
@@ -392,7 +387,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 				queueTag = "AlphaTest";
 				blendLine = hasSrcDstBlend ? "Blend [_SrcBlend] [_DstBlend]" : null;
 				zWriteLine = hasZWriteProp ? "ZWrite [_ZWrite]" : null;
-				cullLine = hasCullProp ? "Cull [_Cull]" : (serializedCullOff ? "Cull Off" : null);
+				cullLine = hasCullProp ? "Cull [_Cull]" : null;
 				useLighting = !shaderName.Contains("Unlit", StringComparison.OrdinalIgnoreCase);
 				break;
 
@@ -401,7 +396,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 				queueTag = "Geometry";
 				blendLine = hasSrcDstBlend ? "Blend [_SrcBlend] [_DstBlend]" : null;
 				zWriteLine = hasZWriteProp ? "ZWrite [_ZWrite]" : (serializedZWriteOff ? "ZWrite Off" : null);
-				cullLine = hasCullProp ? "Cull [_Cull]" : (serializedCullOff ? "Cull Off" : null);
+				cullLine = hasCullProp ? "Cull [_Cull]" : null;
 				forceOpaqueAlpha = !hasSrcDstBlend;
 				break;
 
@@ -410,7 +405,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 				queueTag = "Geometry";
 				blendLine = hasSrcDstBlend ? "Blend [_SrcBlend] [_DstBlend]" : null;
 				zWriteLine = hasZWriteProp ? "ZWrite [_ZWrite]" : (serializedZWriteOff ? "ZWrite Off" : null);
-				cullLine = hasCullProp ? "Cull [_Cull]" : (serializedCullOff ? "Cull Off" : null);
+				cullLine = hasCullProp ? "Cull [_Cull]" : null;
 				useLighting = true;
 				forceOpaqueAlpha = !hasSrcDstBlend;
 				break;
@@ -418,6 +413,11 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 
 		bool emitShadowCaster = !shaderName.StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase)
 			&& category is ShaderCategory.StandardLit or ShaderCategory.UnlitOpaque or ShaderCategory.Cutout;
+
+		var urpSource = SourceSubShader(true);
+		var builtinSource = SourceSubShader(false);
+		string? urpCull = CullState(FindPass(urpSource, false)) ?? cullLine;
+		string? builtinCull = CullState(FindPass(builtinSource, false)) ?? cullLine;
 
 		string urpPassBody = BuildHlslPassBody(
 			category,
@@ -450,7 +450,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 			forceOpaqueAlpha,
 			blendLine,
 			zWriteLine,
-			cullLine);
+			urpCull);
 
 		string builtinPassBody = BuildHlslPassBody(
 			category,
@@ -483,36 +483,27 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 			forceOpaqueAlpha,
 			blendLine,
 			zWriteLine,
-			cullLine);
+			builtinCull);
 
-		string? shadowCasterPassBody = emitShadowCaster
-			? BuildShadowCasterPassBody(category, mainTex2D, mainColor, hasAlphaClipProp, hasCutoffProp, cullLine)
+		string? ShadowBody(ISerializedSubShader? sub, string? forwardCull) => emitShadowCaster
+			? BuildShadowCasterPassBody(category, mainTex2D, mainColor, hasAlphaClipProp, hasCutoffProp,
+				CullState(FindPass(sub, true)) ?? forwardCull)
 			: null;
 
 		// A queue offset controls draw order even when the blend equations are identical.
 		// Use the matching serialized SubShader when the source has pipeline-specific tags.
-		(string RenderType, string Queue) RenderTags(bool universal)
+		ISerializedSubShader? SourceSubShader(bool universal)
 		{
-			ISerializedSubShader? source = parsedForm.SubShaders.FirstOrDefault(sub =>
+			return parsedForm.SubShaders.FirstOrDefault(sub =>
 			{
-				string? pipeline = ReadTag(sub, "RenderPipeline");
+				string? pipeline = ReadTag(sub.Tags, "RenderPipeline");
 				return universal ? pipeline == "UniversalPipeline" : string.IsNullOrEmpty(pipeline);
 			}) ?? parsedForm.SubShaders.FirstOrDefault();
-			return (ReadTag(source, "RenderType") ?? renderTypeTag, ReadTag(source, "Queue") ?? queueTag);
 		}
 
-		static string? ReadTag(ISerializedSubShader? sub, string name)
-		{
-			if (sub == null) return null;
-			foreach (var tag in sub.Tags.Tags)
-			{
-				if (!tag.Key.String.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
-				string value = tag.Value.String;
-				if (value.Length > 0 && !value.Any(char.IsControl) && !value.Contains('"') && !value.Contains('\\'))
-					return value;
-			}
-			return null;
-		}
+		(string RenderType, string Queue) RenderTags(ISerializedSubShader? source) =>
+			(ReadTag(source?.Tags, "RenderType") ?? renderTypeTag, ReadTag(source?.Tags, "Queue") ?? queueTag);
+
 
 		StringBuilder sb = new();
 
@@ -521,7 +512,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 		if (!shaderName.StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase))
 		{
 			sb.Append("\tSubShader {\n");
-			var tags = RenderTags(true);
+			var tags = RenderTags(urpSource);
 			sb.Append($"\t\tTags {{ \"RenderPipeline\"=\"UniversalPipeline\" \"RenderType\"=\"{tags.RenderType}\" \"Queue\"=\"{tags.Queue}\"");
 			if (!string.IsNullOrEmpty(extraTags))
 			{
@@ -534,12 +525,12 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 			sb.Append("\t\t\tTags { \"LightMode\"=\"UniversalForward\" }\n");
 			sb.Append(urpPassBody);
 			sb.Append("\t\t}\n");
-			if (shadowCasterPassBody != null)
+			if (ShadowBody(urpSource, urpCull) is { } urpShadow)
 			{
 				sb.Append("\n\t\tPass {\n");
 				sb.Append("\t\t\tName \"ShadowCaster\"\n");
 				sb.Append("\t\t\tTags { \"LightMode\"=\"ShadowCaster\" }\n");
-				sb.Append(shadowCasterPassBody);
+				sb.Append(urpShadow);
 				sb.Append("\t\t}\n");
 			}
 			sb.Append("\t}\n\n");
@@ -547,7 +538,7 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 
 		// SubShader 2: Built-in Render Pipeline & generic fallback (renders identically without URP installed).
 		sb.Append("\tSubShader {\n");
-		var builtinTags = RenderTags(false);
+		var builtinTags = RenderTags(builtinSource);
 		sb.Append($"\t\tTags {{ \"RenderType\"=\"{builtinTags.RenderType}\" \"Queue\"=\"{builtinTags.Queue}\"");
 		if (!string.IsNullOrEmpty(extraTags))
 		{
@@ -558,17 +549,69 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 		sb.Append("\t\tPass {\n");
 		sb.Append(builtinPassBody);
 		sb.Append("\t\t}\n");
-		if (shadowCasterPassBody != null)
+		if (ShadowBody(builtinSource, builtinCull) is { } builtinShadow)
 		{
 			sb.Append("\n\t\tPass {\n");
 			sb.Append("\t\t\tName \"ShadowCaster\"\n");
 			sb.Append("\t\t\tTags { \"LightMode\"=\"ShadowCaster\" }\n");
-			sb.Append(shadowCasterPassBody);
+			sb.Append(builtinShadow);
 			sb.Append("\t\t}\n");
 		}
 		sb.Append("\t}");
 
 		return sb.ToString();
+	}
+
+	private static string? ReadTag(ISerializedTagMap? map, string name)
+	{
+		if (map == null) return null;
+		foreach (var tag in map.Tags)
+		{
+			if (!tag.Key.String.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+			string value = tag.Value.String;
+			if (value.Length > 0 && !value.Any(char.IsControl) && !value.Contains('"') && !value.Contains('\\'))
+				return value;
+		}
+		return null;
+	}
+
+	private static ISerializedPass? FindPass(ISerializedSubShader? sub, bool shadow)
+	{
+		if (sub == null) return null;
+		ISerializedPass? unlit = null;
+		foreach (var pass in sub.Passes)
+		{
+			if (pass.Type != 0) continue; // UsePass and GrabPass have no local render state.
+			string? mode = (ReadTag(pass.State.Tags, "LightMode") ?? ReadTag(pass.Tags, "LightMode"))?.ToUpperInvariant();
+			if (shadow)
+			{
+				if (mode == "SHADOWCASTER") return pass;
+			}
+			else if (mode is "FORWARDBASE" or "UNIVERSALFORWARD" or "UNIVERSALFORWARDONLY" or "UNIVERSAL2D")
+				return pass;
+			else if (mode is null or "" or "ALWAYS" or "SRPDEFAULTUNLIT")
+				unlit ??= pass;
+		}
+		return unlit;
+	}
+
+	private static string? CullState(ISerializedPass? pass)
+	{
+		if (pass == null) return null;
+		string name = pass.State.CullingName.String;
+		if (name.Length > 0 && name != "<noninit>")
+		{
+			bool valid = (char.IsAsciiLetter(name[0]) || name[0] == '_') &&
+				name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+			return valid ? $"Cull [{name}]" : null;
+		}
+		return pass.State.CullingValue switch
+		{
+			CullMode.Off => "Cull Off",
+			CullMode.Front => "Cull Front",
+			CullMode.Back => "Cull Back",
+			_ => null,
+		};
 	}
 
 	private static string BuildShadowCasterPassBody(
