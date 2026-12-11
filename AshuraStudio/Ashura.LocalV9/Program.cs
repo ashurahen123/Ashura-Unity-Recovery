@@ -24,6 +24,8 @@ for (int i = 0; i < args.Length; i++)
     var a = args[i];
     switch (a.ToLowerInvariant())
     {
+        case "--gui":
+            break;
         case "--zip":
         case "-z":
             makeZip = true;
@@ -65,11 +67,28 @@ for (int i = 0; i < args.Length; i++)
     }
 }
 
-PrintBanner();
-
 // 注册全局日志监听器（仅注册一次）
 var logger = new LocalConsoleLogger();
 Logger.Add(logger);
+
+// Keep redirected stdin and command-line options available for automation.
+bool desktop = DesktopWindow.Requested(args);
+if (desktop)
+{
+    if (args.Any(a => a.StartsWith('-') && !a.Equals("--gui", StringComparison.OrdinalIgnoreCase)))
+    {
+        Console.Error.WriteLine("--gui 可搭配安装包路径使用。请在命令行模式使用其他选项。");
+        return 2;
+    }
+    DesktopWindow.Run(inputTargets, (path, progress) =>
+    {
+        logger.Progress = progress;
+        try { return ConvertSingleTarget(path, null, false, false, true, logger); }
+        finally { logger.Progress = null; }
+    });
+    return 0;
+}
+PrintBanner();
 
 // Double-click opens the Windows picker. A redirected console can supply a path per line.
 if (inputTargets.Count == 0)
@@ -161,6 +180,7 @@ static void PrintUsage()
     Console.WriteLine("  1) 直接将 .apk / .apks / .xapk 拖拽到 Ashura.exe 上");
     Console.WriteLine("  2) 命令行: Ashura.exe <安装包路径> [--out <输出目录>] [--zip] [--strip-sdks] [--no-pause] [--no-open]");
     Console.WriteLine();
+    Console.WriteLine("  --gui              打开桌面转换界面");
     Console.WriteLine("选项:");
     Console.WriteLine("  --out, -o <目录>   单包指定工程路径；多包指定各工程共用的父目录");
     Console.WriteLine("  --zip, -z          除生成工程目录外，额外同级打包一份 .zip 归档");
@@ -214,8 +234,8 @@ static string ConvertSingleTarget(
     var sw = Stopwatch.StartNew();
     try
     {
-        PrintStep("1/5", $"读取输入 ({ext}): {fullInput}");
-        PrintStep("1/5", $"输出目标目录: {outputProjectDir}");
+        logger.Step("1/5", $"读取输入 ({ext}): {fullInput}");
+        logger.Step("1/5", $"输出目标目录: {outputProjectDir}");
 
         var loadPaths = PrepareInputPaths(fullInput, tempWorkDir, ext);
 
@@ -230,7 +250,7 @@ static string ConvertSingleTarget(
         var handler = new ExportHandler(settings);
         logger.ResetCounters();
 
-        PrintStep("2/5", "加载 Unity 资源与 IL2CPP 脚本还原...");
+        logger.Step("2/5", "加载 Unity 资源与 IL2CPP 脚本还原...");
         var gameData = handler.Load(loadPaths, LocalFileSystem.Instance);
 
         if (gameData.GameBundle.FetchAssetCollections().FirstOrDefault() == null
@@ -239,11 +259,11 @@ static string ConvertSingleTarget(
             throw new InvalidOperationException("未在输入包中检测到有效的 Unity 游戏资源或脚本（请确认是 Unity 引擎构建的 APK/APKS/XAPK）。");
         }
 
-        PrintStep("3/5", "语义重建与场景 / Prefab / 材质 / 动画处理...");
+        logger.Step("3/5", "语义重建与场景 / Prefab / 材质 / 动画处理...");
         handler.Process(gameData);
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
-        PrintStep("4/5", "导出完整 Unity 工程文件（Assets / ProjectSettings / Packages）...");
+        logger.Step("4/5", "导出完整 Unity 工程文件（Assets / ProjectSettings / Packages）...");
         handler.Export(gameData, rawExportDir, LocalFileSystem.Instance);
         gameData = null!;
         handler = null!;
@@ -252,7 +272,7 @@ static string ConvertSingleTarget(
         var exportedSub = Path.Combine(rawExportDir, "ExportedProject");
         var projectRoot = Directory.Exists(exportedSub) ? exportedSub : rawExportDir;
 
-        PrintStep("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
+        logger.Step("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
         NativeScriptRecovery.Restore(projectRoot, loadPaths, Console.WriteLine);
         var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => Console.WriteLine($"    {msg}"), !keepSdks);
@@ -261,7 +281,7 @@ static string ConvertSingleTarget(
         var stagedZip = Path.Combine(tempWorkDir, "project.zip");
         if (outZipPath != null)
         {
-            PrintStep("ZIP", $"正在打包 ZIP: {outZipPath}");
+            logger.Step("ZIP", $"正在打包 ZIP: {outZipPath}");
             ZipFile.CreateFromDirectory(projectRoot, stagedZip, CompressionLevel.Fastest, includeBaseDirectory: false);
         }
         Directory.Move(projectRoot, outputProjectDir);
@@ -370,16 +390,6 @@ static string SanitizeFileStem(string raw)
     return string.IsNullOrWhiteSpace(clean) ? "UnityGame" : clean[..Math.Min(clean.Length, 80)];
 }
 
-static void PrintStep(string tag, string message)
-{
-    Console.ForegroundColor = ConsoleColor.White;
-    Console.Write($"[{DateTime.Now:HH:mm:ss}] ");
-    Console.ForegroundColor = ConsoleColor.Cyan;
-    Console.Write($"[{tag}] ");
-    Console.ResetColor();
-    Console.WriteLine(message);
-}
-
 static void PrintError(string message)
 {
     Console.ForegroundColor = ConsoleColor.Red;
@@ -403,6 +413,14 @@ static void TryOpenFolder(string path)
 
 sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
 {
+    public Action<string>? Progress { get; set; }
+
+    public void Step(string tag, string message)
+    {
+        Progress?.Invoke($"[{tag}] {message}");
+        Console.WriteLine($"[{DateTime.Now:HH:mm:ss}] [{tag}] {message}");
+    }
+
     private int _asmCount;
 
     public void ResetCounters() => _asmCount = 0;
@@ -414,6 +432,11 @@ sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
             return;
 
         string msg = message.Trim();
+        if (category == LogCategory.ExportProgress)
+        {
+            if (msg.StartsWith('(')) Progress?.Invoke(msg);
+            return;
+        }
         if (category == LogCategory.Cpp2IL)
         {
             if (msg.StartsWith("Using actual IL2CPP Metadata version", StringComparison.OrdinalIgnoreCase)

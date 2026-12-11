@@ -4,8 +4,8 @@
 
 ## 使用新版
 
-1. 打开「新版-本地转换」，双击 `Ashura.exe`，选择 APK、APKS 或 XAPK。也可以把一个或多个文件直接拖到程序图标。
-2. 等待转换结束。程序会在安装包旁生成 `包名_UnityProject`，并显示工程目录和 Unity 版本。
+1. 从 [发布页下载 Windows x64 成品](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases/latest/download/Ashura.exe)，双击 `Ashura.exe`，选择 APK、APKS 或 XAPK。也可以把一个或多个文件直接拖到程序图标。
+2. 窗口会显示当前文件、执行阶段和耗时。导出资源时显示当前资源组和总数。点「打开工程目录」即可查看成功记录对应的结果。默认在安装包旁生成 `包名_UnityProject`；目标 Unity 版本可在 ProjectSettings/ProjectVersion.txt 查看。
 3. 在 Unity Hub 中选择从磁盘添加工程，选中包含 Assets、Packages 和 ProjectSettings 的目录。
 
 需要压缩包或指定输出位置时，可以使用命令行。
