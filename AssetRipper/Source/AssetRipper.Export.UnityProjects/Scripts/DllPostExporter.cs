@@ -1,0 +1,34 @@
+﻿using AsmResolver.DotNet;
+using AssetRipper.Export.Configuration;
+using AssetRipper.Import.Logging;
+using AssetRipper.Import.Structure.Assembly;
+using AssetRipper.Import.Structure.Assembly.Managers;
+using AssetRipper.Processing;
+
+namespace AssetRipper.Export.UnityProjects.Scripts;
+
+public class DllPostExporter : IPostExporter
+{
+	public void DoPostExport(GameData gameData, FullConfiguration settings, FileSystem fileSystem)
+	{
+		Logger.Info(LogCategory.Export, "Saving game assemblies...");
+		bool stripSdks = settings.ProcessingSettings.StripThirdPartySdks && ThirdPartySdkFilter.IsStrippingEnabledByEnvironment;
+		IAssemblyManager assemblyManager = gameData.AssemblyManager;
+		AssemblyDefinition[] assemblies = assemblyManager.GetAssemblies().ToArray();
+		if (assemblies.Length != 0)
+		{
+			string outputDirectory = fileSystem.Path.Join(settings.AuxiliaryFilesPath, "GameAssemblies");
+
+			fileSystem.Directory.Create(outputDirectory);
+			foreach (AssemblyDefinition assembly in assemblies)
+			{
+				if (stripSdks && ThirdPartySdkFilter.IsSdkAssembly(assembly.Name))
+				{
+					continue;
+				}
+				string filepath = fileSystem.Path.Join(outputDirectory, SpecialFileNames.AddAssemblyFileExtension(assembly.Name!));
+				assemblyManager.SaveAssembly(assembly, filepath, fileSystem);
+			}
+		}
+	}
+}

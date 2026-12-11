@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>Ashura</AssemblyName>
+    <RootNamespace>Ashura.LocalV9</RootNamespace>
+    <ApplicationIcon>..\Ashura.Client\Assets\app.ico</ApplicationIcon>
+    <Product>Ashura APK 转 Unity</Product>
+    <Company>Ashura</Company>
+    <Version>9.0.0</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Ashura.NativeRecovery\Ashura.NativeRecovery.csproj" />
+    <ProjectReference Include="..\..\AssetRipper\Source\AssetRipper.Export.UnityProjects\AssetRipper.Export.UnityProjects.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Ashura.ConverterWorker\NativeScriptRecovery.cs" Link="NativeScriptRecovery.cs" />
+    <Compile Include="..\Ashura.ConverterWorker\AndroidPlayerSettings.cs" Link="AndroidPlayerSettings.cs" />
+    <Compile Include="..\Ashura.ConverterWorker\OfflineUnityProjectSanitizer.cs" Link="OfflineUnityProjectSanitizer.cs" />
+    <Compile Include="..\Ashura.ConverterWorker\PlayableShaderReconstructor.cs" Link="PlayableShaderReconstructor.cs" />
+  </ItemGroup>
+</Project>

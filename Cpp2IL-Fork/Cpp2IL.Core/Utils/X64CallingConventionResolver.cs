@@ -1,0 +1,369 @@
+using System;
+using System.Collections.Generic;
+using Cpp2IL.Core.ISIL;
+using Cpp2IL.Core.Model.Contexts;
+using LibCpp2IL.PE;
+
+namespace Cpp2IL.Core.Utils;
+
+#pragma warning disable IDE0305, IDE0300
+
+public class X64CallingConventionResolver : BaseCallingConventionResolver
+{
+    // TODO: GCC(Linux) ABI
+
+    // This class must be used in good faith.
+    // If that's not possible, uncomment the binary type checks.
+    // This *will* break everything on x32.
+
+    const int ptrSize = 8;
+
+    // A stack argument is addressed from the callee's ENTRY stack pointer, and that sits below the return
+    // address the call pushed - and, under msvc, below the caller's 32-byte shadow space as well. Counting
+    // the slots from zero named a slot the body never touches: measured over the whole game, only 1.225 of
+    // 16.165 stack parameters ever matched a local, and those that did matched the slot belonging to a
+    // DIFFERENT parameter, so they were typed wrong rather than left untyped.
+    // MEASURED WORSE, off by default; CPP2IL_STACK_PARAMS=1 to retry. The +0x28 base is right in
+    // principle - a callee does read its stack arguments past the return address and the shadow space -
+    // but bisecting the two halves of the stack-frame work showed this one costs 197 strict methods on its
+    // own (12,039 -> 11,842) while adding only 73 marker-free ones. Roughly 10,000 of the 16,165 stack
+    // parameters still find no local at either base, so the correction currently retypes a minority
+    // correctly and disturbs the rest; the frame-alias fix beside it is the half that pays.
+    private static readonly bool CorrectStackParameterBase = Environment.GetEnvironmentVariable("CPP2IL_STACK_PARAMS") == "1";
+
+    private const int PeReturnAddressAndShadowSpace = 0x28;
+    private const int SysVReturnAddress = 0x8;
+
+    private static int StackArgumentBase(bool isPe) =>
+        !CorrectStackParameterBase ? 0 : isPe ? PeReturnAddressAndShadowSpace : SysVReturnAddress;
+
+    private static bool IsXMM(ParameterAnalysisContext par) => IsFloatingPoint(par.ParameterType);
+
+    public override Register ReturnRegister(MethodAnalysisContext ctx)
+        => new(null, IsFloatingPoint(ctx.ReturnType) ? "xmm0" : "rax");
+
+    public override Register? HiddenReturnBufferRegister(MethodAnalysisContext ctx)
+        => ReturnsViaHiddenBuffer(ctx) ? new Register(null, ctx.AppContext.Binary is PE ? "rcx" : "rdi") : null;
+
+    public override bool ReturnsViaHiddenBuffer(MethodAnalysisContext ctx)
+    {
+        if (ctx.IsVoid)
+            return false;
+
+        var returnType = ctx.ReturnType;
+        if (!returnType.IsValueType || IsFloatingPoint(returnType))
+            return false;
+
+        var size = TypeSizes.UnboxedSize(returnType, ptrSize);
+        if (size == 0)
+            return false; // unknown size (e.g. generic): assume a register return
+
+        return ctx.AppContext.Binary is PE ? size is not (1 or 2 or 4 or 8) : size > 16;
+    }
+
+    private static readonly string[] PeIntegerRegisters = ["rcx", "rdx", "r8", "r9"];
+    private static readonly string[] PeFloatRegisters = ["xmm0", "xmm1", "xmm2", "xmm3"];
+    private static readonly string[] SysVIntegerRegisters = ["rdi", "rsi", "rdx", "rcx", "r8", "r9"];
+    private static readonly string[] SysVFloatRegisters = ["xmm0", "xmm1", "xmm2", "xmm3", "xmm4", "xmm5", "xmm6", "xmm7"];
+
+    protected override (string[] Integer, string[] Float) RawRegisters(ApplicationAnalysisContext app)
+        => app.Binary is PE ? (PeIntegerRegisters, PeFloatRegisters) : (SysVIntegerRegisters, SysVFloatRegisters);
+
+    protected override bool UsesShadowedArgumentSlots(ApplicationAnalysisContext app) => app.Binary is PE;
+
+    // Zona de argumente de iesire, masurata de la rsp asa cum sta el la apel. Sub msvc incepe dupa cei 32
+    // de octeti de spatiu de rezerva pe care apelantul ii lasa pentru cele patru registre, deci primul
+    // argument de pe stiva e la [rsp+0x20]; sub SysV nu exista spatiu de rezerva si incepe la [rsp].
+    //
+    // Nu e acelasi numar cu StackArgumentBase de mai sus, si tocmai de-aia sunt doua: acolo e vorba de
+    // callee, care isi citeste argumentele dupa ce apelul a impins adresa de retur, deci de la +0x28. Aici
+    // suntem inainte de apel, in cadrul apelantului, unde adresa de retur inca nu exista.
+    private const int PeOutgoingArgumentBase = 0x20;
+
+    // Numarul de sloturi e fixat la pornire, deci si listele sunt. HasRawArgumentLayout se cheama pentru
+    // fiecare apel din fiecare metoda, si acolo doar lungimea conteaza, asa ca nu merita alocata o lista
+    // noua de fiecare data.
+    private static readonly StackOffset[] PeStackSlots = BuildStackSlots(PeOutgoingArgumentBase);
+    private static readonly StackOffset[] SysVStackSlots = BuildStackSlots(0);
+
+    private static StackOffset[] BuildStackSlots(int start)
+    {
+        var count = RequestedStackArgumentSlots;
+        if (count == 0)
+            return [];
+
+        var slots = new StackOffset[count];
+        for (var i = 0; i < count; i++)
+            slots[i] = new StackOffset(start + i * ptrSize);
+
+        return slots;
+    }
+
+    protected override StackOffset[] RawStackSlots(ApplicationAnalysisContext app)
+        => app.Binary is PE ? PeStackSlots : SysVStackSlots;
+
+    public override IOperand[] ResolveForManaged(MethodAnalysisContext ctx)
+    {
+        // if (ctx.AppContext.Binary.is32Bit)
+        //    throw new NotSupportedException("Resolution of 64-bit calling conventions in 32-bit binaries is not supported.");
+
+        List<IOperand> args = new();
+
+        var addThis = !ctx.IsStatic;
+        // the buffer takes the first argument register but deliberately isn't in the list, as
+        // everything downstream reads that as [this?, params..., MethodInfo]
+        var isReturningAnOversizedStructure = ReturnsViaHiddenBuffer(ctx);
+
+        /*
+        GCC:
+        Small structures - packed into N registers:
+        {
+            int x;
+            int y;
+        }
+        will be packed as a single normal register
+
+        Big structures - packed into N registers:
+        {
+            int x;
+            int y;
+            int z;
+            int w;
+        }
+        will be packed as two normal registers
+
+        Large structures - always in the stack:
+        {
+            int x;
+            int y;
+            int z;
+            int w;
+            int kk;
+            int mm;
+        }
+        will be packed into the stack
+
+        Small XMM structures - packed into NX registers:
+        {
+            int x;
+            double y;
+        }
+        x will be packed into normal register, y will be packed into fp register, they do overlap (xmm0 and rdi are used)
+
+        Fit XMM structures - packed into X registers:
+        {
+            double x;
+            double y;
+        }
+        will be packed as 2 xmm registers
+
+        Big XMM structures - always in the stack:
+        {
+            double x;
+            double y;
+            int z;
+        }
+        will be packed into the stack, even though technically you could pack it into 1 normal and 2 xmm registers (same goes for if the int is a double)
+
+        Small float structures - packed into N registers:
+        {
+            float x;
+            int y;
+        }
+        x and y will be packed into a single normal register
+
+        Fit float structures - packed into XN registers:
+        {
+            float x;
+            float y;
+            int z;
+        }
+        x and y will be packed into a single fp register(doesn't match int behavior!!!), z will be packed into a normal register
+
+        Complete float structures - packed into X registers:
+        {
+            float x;
+            float y;
+            float z;
+            float w;
+        }
+        x,y and z,w will be packed into 2 fp registers
+
+        Everything else is always in the stack.
+        Multiple structures in args also follow this rule.
+        16-byte structures will be put into the stack after the 8th structure. The others stay in registers according to spec.
+        32-byte structures will be put into the stack after the 4th structure. The others stay in registers according to spec.
+        Structure sizes above are determined by their register size(16-byte fits into one R*X, 32-byte fits into two R*X, no matter the actual size).
+        The structures don't get cross-packed in the registers, which means they can't overlap, even if possible on a bit level.
+        Check .IsRef and pray it's true (don't need to handle struct fields individually, it's a pointer)
+        */
+
+        /*
+        MSVC doesn't need any special code to be implemented.
+        */
+
+        if (ctx.AppContext.Binary is PE)
+        {
+            /*
+            MSVC cconv:
+                RCX = XMM0
+                RDX = XMM1
+                R8 = XMM2
+                R9 = XMM3
+                [stack, every field is 8 incl. f & d, uses mov]
+            */
+
+            var i = 0;
+
+            // i is the argument slot, which is not the parameter index once 'this' has taken slot zero.
+            void AddParameter(ParameterAnalysisContext? par)
+            {
+                if (i < 4)
+                {
+                    args.Add((par != null && IsXMM(par)) ? ToOperand(LinuxFloatingRegister.xmm0 + i) : ToOperand(MicrosoftNormalRegister.rcx + i));
+                }
+                else
+                {
+                    args.Add(new StackOffset(StackArgumentBase(true) + (i - 4) * ptrSize));
+                }
+
+                i++;
+            }
+
+            if (isReturningAnOversizedStructure)
+            {
+                i++; // rcx holds the return buffer pointer, not an argument operand
+            }
+
+            if (addThis)
+            {
+                AddParameter(null);
+            }
+
+            foreach (var par in ctx.Parameters)
+            {
+                AddParameter(par);
+            }
+
+            AddParameter(null); // The MethodInfo argument
+        }
+        else // if (ctx.AppContext.Binary is ElfFile)
+        {
+            /*
+				GCC cconv (-O2):
+					Integers & Longs:
+						rdi
+						rsi
+						rdx
+						rcx
+						r8
+						r9
+						[stack, uses push]
+					Doubles:
+						xmm0
+						xmm1
+						xmm2
+						xmm3
+						xmm4
+						xmm5
+						xmm6
+						xmm7
+						[stack, uses push]
+			*/
+
+            LinuxNormalRegister nreg = 0;
+            LinuxFloatingRegister freg = 0;
+            var stack = 0;
+
+            void AddParameter(ParameterAnalysisContext? par)
+            {
+                if (par != null && IsXMM(par))
+                {
+                    if (freg == LinuxFloatingRegister.Stack)
+                    {
+                        args.Add(new StackOffset(StackArgumentBase(false) + stack));
+                        stack += ptrSize;
+                    }
+                    else args.Add(ToOperand(freg++));
+                }
+                else
+                {
+                    if (nreg == LinuxNormalRegister.Stack)
+                    {
+                        args.Add(new StackOffset(StackArgumentBase(false) + stack));
+                        stack += ptrSize;
+                    }
+                    else args.Add(ToOperand(nreg++));
+                }
+            }
+
+            if (isReturningAnOversizedStructure)
+            {
+                nreg++; // rdi holds the return buffer pointer, not an argument operand
+            }
+
+            if (addThis)
+            {
+                args.Add(ToOperand(nreg++));
+            }
+
+            foreach (var par in ctx.Parameters)
+            {
+                AddParameter(par);
+            }
+
+            AddParameter(null); // The MethodInfo argument
+        }
+        // else throw new NotSupportedException($"Resolution of 64-bit calling conventions is not supported for this binary type.");
+
+        return args.ToArray();
+    }
+
+    private static IOperand ToOperand(MicrosoftNormalRegister Reg) => Reg switch
+    {
+        MicrosoftNormalRegister.rcx => new Register(null, "rcx"),
+        MicrosoftNormalRegister.rdx => new Register(null, "rdx"),
+        MicrosoftNormalRegister.r8 => new Register(null, "r8"),
+        MicrosoftNormalRegister.r9 => new Register(null, "r9"),
+        _ => throw new InvalidOperationException("Went past the register limit during resolution.")
+    };
+
+    private static IOperand ToOperand(LinuxNormalRegister Reg) => Reg switch
+    {
+        LinuxNormalRegister.rdi => new Register(null, "rdi"),
+        LinuxNormalRegister.rsi => new Register(null, "rsi"),
+        LinuxNormalRegister.rdx => new Register(null, "rdx"),
+        LinuxNormalRegister.rcx => new Register(null, "rcx"),
+        LinuxNormalRegister.r8 => new Register(null, "r8"),
+        LinuxNormalRegister.r9 => new Register(null, "r9"),
+        _ => throw new InvalidOperationException("Went past the register limit during resolution.")
+    };
+
+    private static IOperand ToOperand(LinuxFloatingRegister Reg) => Reg switch
+    {
+        LinuxFloatingRegister.xmm0 => new Register(null, "xmm0"),
+        LinuxFloatingRegister.xmm1 => new Register(null, "xmm1"),
+        LinuxFloatingRegister.xmm2 => new Register(null, "xmm2"),
+        LinuxFloatingRegister.xmm3 => new Register(null, "xmm3"),
+        LinuxFloatingRegister.xmm4 => new Register(null, "xmm4"),
+        LinuxFloatingRegister.xmm5 => new Register(null, "xmm5"),
+        LinuxFloatingRegister.xmm6 => new Register(null, "xmm6"),
+        LinuxFloatingRegister.xmm7 => new Register(null, "xmm7"),
+        _ => throw new InvalidOperationException("Went past the register limit during resolution.")
+    };
+
+    private enum MicrosoftNormalRegister
+    {
+        rcx, rdx, r8, r9
+    }
+
+    private enum LinuxNormalRegister
+    {
+        rdi, rsi, rdx, rcx, r8, r9, Stack
+    }
+
+    private enum LinuxFloatingRegister
+    {
+        xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6, xmm7, Stack
+    }
+}
