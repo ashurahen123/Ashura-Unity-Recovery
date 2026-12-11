@@ -1,4 +1,4 @@
-﻿using AssetRipper.Assets.Generics;
+using AssetRipper.Assets.Generics;
 using AssetRipper.SourceGenerated.Classes.ClassID_47;
 using AssetRipper.SourceGenerated.Enums;
 
@@ -8,7 +8,19 @@ public static class QualitySettingsExtensions
 {
 	public static void ConvertToEditorFormat(this IQualitySettings settings)
 	{
-		settings.PerPlatformDefaultQuality?.SetDefaultPlatformQuality();
+		if (settings.PerPlatformDefaultQuality is not { Count: 0 } defaults || settings.QualitySettings.Count == 0)
+			return;
+
+		if (settings.Collection.Platform == IO.Files.BuildTarget.Android)
+		{
+			// Player builds retain the active level but strip the editor's per-platform table.
+			int active = Math.Clamp(settings.CurrentQuality, 0, settings.QualitySettings.Count - 1);
+			defaults.Add(BuildTargetGroup.Android.ToExportString(), active);
+			defaults.Add(BuildTargetGroup.Standalone.ToExportString(), active);
+			return;
+		}
+
+		defaults.SetDefaultPlatformQuality();
 	}
 
 	private static void SetDefaultPlatformQuality(this AssetDictionary<Utf8String, int> dictionary)
