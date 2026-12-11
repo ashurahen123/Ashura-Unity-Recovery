@@ -36,7 +36,19 @@ internal static class Arm64FloatingPoint
                 continue;
             }
             string expression;
-            if ((word & 0xffbffc00) == 0x1e214000) // FNEG
+            if ((word & 0xffa01fe0) == 0x1e201000) // FMOV immediate
+            {
+                int immediate = (int)(word >> 13 & 255);
+                int exponent = ((immediate & 64) == 0 ? 1 : -3) + ((immediate >> 4) & 3);
+                double value = Math.ScaleB(16 + (immediate & 15), exponent - 4);
+                if ((immediate & 128) != 0) value = -value;
+                expression = value.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + (isDouble ? "d" : "f");
+            }
+            else if ((word & 0xffbffc00) == 0x1e204000) // FMOV register
+                expression = Read(left);
+            else if ((word & 0xffbffc00) == 0x1e20c000) // FABS
+                expression = $"global::System.Math.Abs({Read(left)})";
+            else if ((word & 0xffbffc00) == 0x1e214000) // FNEG
                 expression = $"-{Read(left)}";
             else if ((word & 0xffa00c00) == 0x1e200c00 && comparison is { } flags) // FCSEL
                 expression = $"{Condition((word >> 12) & 15, flags.Left, flags.Right, type)} ? {Read(left)} : {Read(right)}";
