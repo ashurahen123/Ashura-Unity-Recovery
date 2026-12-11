@@ -28,7 +28,7 @@
   <rect x="52" y="136" width="84" height="20" rx="10" fill="#34D399" fill-opacity="0.18"/>
   <text x="94" y="150" text-anchor="middle" fill="#34D399" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 1 · DONE</text>
   <text x="52" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">本地全栈工程恢复基座</text>
-  <text x="52" y="202" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 彻底脱离云端服务器与授权锁</text>
+  <text x="52" y="202" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 100% 本地离线架构与开源交付</text>
   <text x="52" y="222" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 支持 APK/APKS/XAPK 与 Split 配对</text>
   <text x="52" y="242" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 双管线 URP/Built-in Shader 重构</text>
   <text x="52" y="262" fill="#94A3B8" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 离线无权柄清洗与单文件 EXE 交付</text>
@@ -40,12 +40,12 @@
   <rect x="322" y="122" width="268" height="184" rx="14" fill="#0F172A" stroke="#38E8FF" stroke-opacity="0.50" stroke-width="1.3"/>
   <rect x="338" y="136" width="96" height="20" rx="10" fill="#38E8FF" fill-opacity="0.18"/>
   <text x="386" y="150" text-anchor="middle" fill="#38E8FF" font-family="Consolas, sans-serif" font-size="10.5" font-weight="700">PHASE 2 · v9.2.0</text>
-  <text x="338" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">实机行为等价与精准修复</text>
-  <text x="338" y="202" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• ARM64 X8 结构体 / 向量返回通道</text>
+  <text x="338" y="178" fill="#F1F5F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14.5" font-weight="700">底层语义精度与官方库还原</text>
+  <text x="338" y="202" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• ARM64 X8 结构体 / 向量 / FSQRT</text>
   <text x="338" y="222" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• ELF .eh_frame 托管分类异常恢复</text>
-  <text x="338" y="242" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 协程取消/跨场景等待 + 浮点/FSQRT</text>
-  <text x="338" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• Shader 队列/分通道剔除 &amp; UI 可见性</text>
-  <text x="338" y="288" fill="#38E8FF" font-family="Consolas, sans-serif" font-size="10.5">STATUS: VERIFIED ON ANDROID</text>
+  <text x="338" y="242" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• fixed/unmanaged &amp; Shader 队列/剔除</text>
+  <text x="338" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 官方 SDK/UPM/Burst 还原 &amp; 新 GUI</text>
+  <text x="338" y="288" fill="#38E8FF" font-family="Consolas, sans-serif" font-size="10.5">STATUS: RELEASED (v9.2.0)</text>
 
   <!-- Phase 3 -->
   <circle cx="742" cy="98" r="10" fill="#0F172A" stroke="#818CF8" stroke-width="3"/>
@@ -57,7 +57,7 @@
   <text x="624" y="202" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 扩展 Ashura.NativeRecovery 至多块 SSA</text>
   <text x="624" y="222" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 嵌套 finally / 异常对象属性 / 多 catch</text>
   <text x="624" y="242" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 覆盖 Metadata v27–v39 与泛型实例布局</text>
-  <text x="624" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 每替换一模块须通过双样本闭环回归</text>
+  <text x="624" y="262" fill="#CBD5E1" font-family="Microsoft YaHei UI, sans-serif" font-size="11.8">• 按模块逐步替代第三方反编译依赖</text>
   <text x="624" y="288" fill="#A5B4FC" font-family="Consolas, sans-serif" font-size="10.5">STATUS: IN PROGRESS</text>
 
   <!-- Phase 4 -->

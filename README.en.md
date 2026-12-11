@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong> &nbsp;|&nbsp; <a href="docs/TECHNICAL_ARCHITECTURE.md">Technical Architecture &amp; Roadmap (ZH)</a>
+  <a href="README.md">简体中文</a> &nbsp;|&nbsp; <strong>English</strong> &nbsp;|&nbsp; <a href="docs/TECHNICAL_ARCHITECTURE.md">Technical Architecture &amp; Roadmap (ZH)</a> &nbsp;|&nbsp; <a href="SECURITY.md">Security &amp; Compliance Policy</a>
 </p>
 
 <p align="center">
@@ -18,13 +18,13 @@
 
 ## Overview
 
-**Ashura Unity Recovery** is a **100% local, offline, open-source** Unity IL2CPP binary semantic recovery and Unity project reconstruction toolchain for Windows x64. Given an `.apk`, `.apks`, `.xapk` (including Split-APKs), or unpacked build directory, Ashura reconstructs an offline-openable Unity project complete with lifted C# scripts, scenes, prefabs, serialized settings, and dual-pipeline (URP + Built-in) playable HLSL shaders.
+**Ashura Unity Recovery** is a **100% local, offline, open-source** Unity IL2CPP binary semantic recovery and Unity project reconstruction toolchain for Windows x64. Given an `.apk`, `.apks`, `.xapk` (including Split-APKs), or unpacked build directory, Ashura reconstructs an offline-openable Unity project complete with lifted C# scripts, scenes, prefabs, serialized settings, official SDK/UPM restorations, and dual-pipeline (URP + Built-in) playable HLSL shaders.
 
 ### Engineering Principles
 
-1. **Behavioral Equivalence Over Vanity Compile Scores**: Our gold-standard acceptance bar is closed-loop execution equivalence — *Source Project → ARM64 IL2CPP APK → Black-Box Recovery → Rebuild Android APK → Same Device & Same Input Stream Comparison* — never stubbing out broken bodies with `return default;` or hardcoding game-specific branches.
-2. **Hybrid Dual-Track Recovery & Progressive Clean-Room Replacement**: Alongside deeply customized `Cpp2IL-Fork`, `NetSpy`, and `AssetRipper` pipelines, Ashura introduces a zero-dependency clean-room native lifter ([`Ashura.NativeRecovery`](AshuraStudio/Ashura.NativeRecovery/)) that directly parses IL2CPP Metadata v31, ELF64 relocations, and `PT_GNU_EH_FRAME` unwind tables, progressively replacing upstream components module by module behind behavioral regression gates.
-3. **100% Local Offline & Transparent Static Auditing**: Zero cloud server, zero accounts, zero paywall. Ships with a self-contained single-file `Ashura.exe` and a Roslyn AST diagnostic auditor (`--audit-code`) that exposes unresolved markers, syntax errors, empty bodies, and by-value returns in `ref`-returning members.
+1. **True Semantic Lifting Over Stub Padding**: Never masks missing semantics by emitting `return default;`, `throw null;`, or dropping failing branches — lifts logic faithfully from native instructions, ABI conventions, unwind tables, and IL2CPP metadata.
+2. **Hybrid Dual-Track Recovery & Progressive Clean-Room Replacement**: Alongside deeply customized `Cpp2IL-Fork`, `NetSpy`, and `AssetRipper` pipelines, Ashura introduces a zero-dependency clean-room native lifter ([`Ashura.NativeRecovery`](AshuraStudio/Ashura.NativeRecovery/)) that directly parses IL2CPP Metadata v31, ELF64 relocations, and `PT_GNU_EH_FRAME` unwind tables, progressively replacing upstream components module by module.
+3. **100% Local Offline & Transparent Static Auditing**: Zero cloud server, zero accounts, zero telemetry, zero paywall. Ships as a self-contained single-file `Ashura.exe` with a Roslyn AST diagnostic auditor (`--audit-code`) that exposes unresolved markers, syntax errors, empty bodies, and by-value returns in `ref`-returning members.
 
 ---
 
@@ -49,33 +49,18 @@
 
 - **AAPCS64 ABI & Floating-Point Precision**:
   - Coalesces ARM64 implicit `X8` return-buffer struct copies (e.g., `Matrix4x4` via paired 128-bit NEON transfers) only after proving full non-overlapping coverage.
-  - Preserves floating-point return lanes (`V0`–`V3`) across resolved interface dispatches (`8,192 / 8,192` bitwise IEEE-754 verified; previously `0 / 8,192`).
-  - Restores ARM64 scalar `FSQRT`, full-width 64-bit constant-pool loads (`36,888 / 36,888` bitwise verified), and IEEE-754 NaN-aware `FCMP` NZCV condition lifting (`850 / 850` verified across 514 clang-compiled methods).
+  - Preserves floating-point return lanes (`V0`–`V3`) across resolved interface dispatches.
+  - Restores ARM64 scalar `FSQRT`, full-width 64-bit constant-pool loads, and IEEE-754 NaN-aware `FCMP` NZCV condition lifting.
 - **ELF64 `.eh_frame` / LSDA Managed Exception Lifting**:
-  - Independently parses Android ELF64 `PT_GNU_EH_FRAME`, CIE/FDE records, and LSDA call-site tables (`Arm64ExceptionMap`) to reconnect protected call ranges and landing pads into managed `try / catch` blocks (`Arm64ManagedCatch`), distinguishing typed catches (e.g., `InvalidOperationException` vs `ArgumentException`).
-- **Coroutines, Closures, Memory Layout & References**:
-  - Preserves compiler-generated `IEnumerator.Reset`, `Dispose`, and cancellation cleanup instead of hollowing them out; recovers concrete receiver subtypes from SSA single-def field loads for `WaitUntil` predicates and physics updates.
+  - Independently parses Android ELF64 `PT_GNU_EH_FRAME`, CIE/FDE records, and LSDA call-site tables (`Arm64ExceptionMap`) to reconnect protected call ranges and landing pads into managed `try / catch` blocks (`Arm64ManagedCatch`), distinguishing typed catches.
+- **Coroutines, Memory Layout & Modern C# Syntax**:
+  - Preserves compiler-generated `IEnumerator.Reset`, `Dispose`, and cancellation cleanup instead of hollowing them out; recovers concrete receiver subtypes from SSA single-def field loads for `WaitUntil` predicates and closures.
   - Preserves explicit `[StructLayout]` / `[FieldOffset]` on stripped assemblies, reconstructs `[FixedBuffer]` fields into C# `unsafe fixed` buffers (`CS1716`), emits `where T : unmanaged` constraints (`CS8377`), preserves enclosing backing fields accessed by nested state machines, and forwards `ref` / `ref readonly` return expressions without triggering `CS8150`.
 - **Dual-RP Shaders, Official SDK/UPM Restoration & Unity UI Visibility**:
-  - Preserves serialized SubShader `Queue` offsets, `RenderType` tags, and per-pass Forward/Shadow `Cull` states (including `[_Cull]` property bindings), achieving `0` pixel diffs across `8 / 8` front/back culling verification views.
+  - Preserves serialized SubShader `Queue` offsets, `RenderType` tags, and per-pass Forward/Shadow `Cull` states (including `[_Cull]` property bindings) with full URP + Built-in HLSL support.
   - **Official SDK & Package Restoration (v9.2.0)**: Bundles official runtime sources for `Adjust SDK 5.0.5`, `Google.Play.Common 1.9.2`, and `Google.Play.Core 1.8.6` while preserving component GUIDs ([`ThirdParty/SOURCES.md`](AshuraStudio/Ashura.LocalV9/ThirdParty/SOURCES.md)); maps pure-code Unity 2022.3 libraries (`Unity.Mathematics`, `Unity.Timeline`, `Newtonsoft.Json`) to UPM dependencies; and SHA-256-verified restores `Unity.Burst.Unsafe.dll` and `CoreRP 14.0.12` containers from local Unity caches when present.
   - Parses binary `AndroidManifest.xml` to pair Split-APKs (`base.apk` + `config.arm64_v8a.apk`) and restore `AndroidPlayerSettings` & active Android `QualitySettings`.
-  - Preserves `private` accessibility on UnityEngine.UI members referencing internal engine types (`BaseRuntimePanel`), eliminating `CS0051`/`CS0052` PlayMode blockers.
-
----
-
-## Ground-Truth Behavioral Verification Summary
-
-| Benchmark Suite | Legacy v9 Baseline | **Ashura v9.2.0 (Open-Source)** |
-| :--- | :--- | :--- |
-| **Garden Full-Game Deterministic Replay** | Failed to compile (13 compiler errors) | **0 errors · `0 / 729` session diffs** (+ 36,864 flood-fill / 256 board / 960 undo checks) |
-| **Garden Android 324-Tap Device Replay** | Broken `GUI.matrix` (board offset & unclickable) | **63 frame pairs max RGB channel delta ≤ 2/255** (same as native rerun noise) |
-| **Garden Ad Clock & Managed Exception Callbacks** | Failed to compile (`CS0191` & missing `catch`) | **`78 / 78` clock rows & `22 / 22` exception rows matched (Desktop & Android)** |
-| **SceneReward Typed Catch + Coroutine + UnloadSceneAsync** | Exception escaped / `RewardGate` `CS0019` | **34 scene events + 6 catch + 4 lifetime + 4 cross-scene unload events matched** |
-| **ARM64 `FSQRT` + 64-bit Constant Pool (`tests/ScalarRoots`)** | `7,836 / 36,888` (21.2%) | **`36,888 / 36,888` (100% bitwise)** |
-| **ARM64 Interface Vector Returns (`tests/IndirectVector`)** | `0 / 8,192` (0%) | **`8,192 / 8,192` (100% bitwise)** |
-| **Shader Per-Pass Culling Render Verification** | 6 / 8 views wrong (256 px diff each) | **`8 / 8` views `0` pixel diffs** |
-| **Commercial XAPK (`Ragdoll+Shooting 0.51`)** | 263 empty / 99 marked / 3 UI CS0051-52 / 0 Android settings / dropped `FSQRT` in `Easing.EaseInCirc` | **198 empty (-65) / 92 marked / 0 UI CS0051-52 / full Android settings / 69 clean-room native bodies / exact `Math.Sqrt` restored** |
+  - Preserves `private` accessibility on `UnityEngine.UI` members referencing internal engine types (`BaseRuntimePanel`), eliminating `CS0051`/`CS0052` compilation blockers.
 
 ---
 
@@ -86,29 +71,37 @@
 </p>
 
 - **Phase 1 (Done · v9.0.0)**: Pure local offline pipeline, Split-APK pairing, Dual-RP HLSL shaders, single-file Windows x64 release.
-- **Phase 2 (Done · v9.1.9)**: Closed-loop Android behavioral equivalence suite, ARM64 ABI/FP/Vector/FSQRT/EH-Frame/Coroutine/Shader-Cull/StructLayout/RefReturn breakthroughs, redesigned native Studio GUI & `--audit-code`.
-- **Phase 3 (Active)**: Expand clean-room `Ashura.NativeRecovery` to multi-block CFG/SSA, nested `finally`, exception object inspection, and Metadata v27–v39 coverage behind strict regression gates.
+- **Phase 2 (Done · v9.2.0)**: ARM64 ABI/FP/Vector/FSQRT/EH-Frame/Coroutine/Shader-Cull/StructLayout/`unmanaged`/`fixed`/RefReturn breakthroughs, official SDK/UPM/Burst/CoreRP restoration, redesigned native Studio GUI & `--audit-code`.
+- **Phase 3 (Active)**: Expand clean-room `Ashura.NativeRecovery` to multi-block CFG/SSA, nested `finally`, exception object inspection, and Metadata v27–v39 coverage.
 - **Phase 4 (Planned)**: Independent Unity asset/YAML serializer, multi-ABI (`ARM64`/`ARMv7`/`x64`) disassembler IR, complex URP/HDRP shader lifting, and cross-platform Windows/Linux/macOS releases.
 
 ---
 
 ## Quick Start & Build from Source
 
-- **Prebuilt Binary**: Download [`Ashura.exe` (Windows x64)](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases/latest/download/Ashura.exe) and drag-and-drop any `.apk` / `.apks` / `.xapk`.
+- **Prebuilt Binary**: Download [`Ashura.exe` (Windows x64)](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases/latest/download/Ashura.exe), verify its hash against [`SHA256SUMS.txt`](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases/latest/download/SHA256SUMS.txt), and drag-and-drop any `.apk` / `.apks` / `.xapk`.
 - **CLI Usage**:
   ```powershell
-  .\Ashura.exe "D:\Games\sample.xapk" --out "D:\Projects\sample" --zip --no-open --no-pause
-  .\Ashura.exe --audit-code "D:\Projects\sample\Assets\Scripts\Assembly-CSharp"
+  .\Ashura.exe "D:\Projects\input.xapk" --out "D:\Projects\restored" --zip --no-open --no-pause
+  .\Ashura.exe --audit-code "D:\Projects\restored\Assets\Scripts\Assembly-CSharp"
   ```
 - **Build from Source** (Windows x64 + .NET 10 SDK):
   ```powershell
-  dotnet publish AshuraStudio/Ashura.LocalV9/Ashura.LocalV9.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ./local-release
+  dotnet publish AshuraStudio/Ashura.LocalV9/Ashura.LocalV9.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeAllContentForSelfExtract=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o ./local-release
   ```
 
 ---
 
-## Scope Boundaries & Licensing
+## Security, Legal Neutrality & Compliance Notice
 
-- Exporting a project does not guarantee zero compiler errors or gameplay equivalence for arbitrary obfuscated commercial binaries; use `--audit-code` and behavioral tests to verify target assemblies.
-- Ashura-authored components are licensed under **[GPL-3.0](LICENSE)**. Bundled customized upstream components (`AssetRipper`, `Cpp2IL`, `NetSpy`) retain their respective licenses; see [`AshuraStudio/THIRD-PARTY-NOTICES.md`](AshuraStudio/THIRD-PARTY-NOTICES.md).
-- Intended strictly for lawful recovery of owned projects, build archival verification, and authorized technical research.
+> [!CAUTION]
+> **Please read this notice carefully before downloading, compiling, or running Ashura Unity Recovery. By using this software, you agree to be bound by these terms.**
+
+1. **Tool Neutrality & No Third-Party Content**: This project is strictly a neutral technical analysis and project-recovery tool for Unity IL2CPP build artifacts. Neither this repository nor its release binaries contain, host, distribute, or link to any copyrighted third-party APKs, commercial game assets, proprietary source code, or cracks.
+2. **Authorized Use Only**: Intended solely for recovering lost source code of **your own Unity projects**, archival build verification, authorized security/compatibility auditing, and lawful compiler/ABI research. Any unauthorized extraction or reuse of copyrighted third-party assets, reskinning, license/IAP/anti-cheat bypass, or malicious repackaging is strictly prohibited.
+3. **User Responsibility & Disclaimer (AS IS)**: Provided **"AS IS" without warranty of any kind**. The user bears **sole legal and compliance responsibility** for verifying lawful rights over every input file and for any subsequent storage, modification, distribution, or use of generated outputs. The authors and contributors assume zero liability.
+4. **Local Security & Binary Integrity**:
+   - **100% Local Offline Execution**: No file uploads, no user tracking, no telemetry, no remote control.
+   - **Built-in Defenses**: Zip-Slip path traversal protection on archive extraction, strict bounds checking on binary parsers, package/version verification on Split-APK pairing, and automatic stripping of cloud project IDs and crash-reporting bindings.
+   - **Download Integrity**: Obtain prebuilt binaries exclusively from official [GitHub Releases](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases) and verify `SHA256SUMS.txt`, or audit and build directly from source. See **[SECURITY.md](SECURITY.md)** for full security policy and reporting guidelines.
+5. **Scope & Licensing**: Exporting a project does not guarantee zero compiler errors for arbitrary obfuscated binaries. Ashura-authored code is licensed under **[GPL-3.0](LICENSE)**; bundled upstream components and official runtime sources retain their respective licenses (see [`AshuraStudio/THIRD-PARTY-NOTICES.md`](AshuraStudio/THIRD-PARTY-NOTICES.md) and [`ThirdParty/SOURCES.md`](AshuraStudio/Ashura.LocalV9/ThirdParty/SOURCES.md)).
