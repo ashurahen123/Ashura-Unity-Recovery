@@ -92,16 +92,16 @@
 
 ---
 
-## Security, Legal Neutrality & Compliance Notice
+## Security & Technical Sharing Notice
 
 > [!CAUTION]
-> **Please read this notice carefully before downloading, compiling, or running Ashura Unity Recovery. By using this software, you agree to be bound by these terms.**
+> **Please read this notice carefully before downloading, compiling, or running Ashura Unity Recovery. This repository is strictly an open-source technical research and engineering sharing project. By using this software, you agree to these terms.**
 
-1. **Tool Neutrality & No Third-Party Content**: This project is strictly a neutral technical analysis and project-recovery tool for Unity IL2CPP build artifacts. Neither this repository nor its release binaries contain, host, distribute, or link to any copyrighted third-party APKs, commercial game assets, proprietary source code, or cracks.
-2. **Authorized Use Only**: Intended solely for recovering lost source code of **your own Unity projects**, archival build verification, authorized security/compatibility auditing, and lawful compiler/ABI research. Any unauthorized extraction or reuse of copyrighted third-party assets, reskinning, license/IAP/anti-cheat bypass, or malicious repackaging is strictly prohibited.
-3. **User Responsibility & Disclaimer (AS IS)**: Provided **"AS IS" without warranty of any kind**. The user bears **sole legal and compliance responsibility** for verifying lawful rights over every input file and for any subsequent storage, modification, distribution, or use of generated outputs. The authors and contributors assume zero liability.
+1. **Pure Technical Research & No Third-Party Content**: This project focuses strictly on Unity IL2CPP binary analysis, ARM64/x64 semantic lifting, C# AST reconstruction, and asset serialization engineering. Neither this repository nor its release binaries contain, host, distribute, or link to any third-party APKs, copyrighted assets, or proprietary source code.
+2. **Authorized & Lawful Use Only**: Intended solely for recovering lost source code of **your own Unity projects**, archival build verification, authorized security/compatibility auditing, and lawful compiler/ABI research. Any unauthorized analysis, extraction, redistribution of third-party works, or violation of applicable laws and software licenses is strictly prohibited.
+3. **User Responsibility & Disclaimer (AS IS)**: Provided **"AS IS" without warranty of any kind**. Users are solely responsible for verifying lawful rights over every input file and for any subsequent handling or use of generated outputs. The authors and contributors assume zero liability.
 4. **Local Security & Binary Integrity**:
-   - **100% Local Offline Execution**: No file uploads, no user tracking, no telemetry, no remote control.
+   - **100% Local Offline Execution**: No file uploads, no tracking, no telemetry, no remote control.
    - **Built-in Defenses**: Zip-Slip path traversal protection on archive extraction, strict bounds checking on binary parsers, package/version verification on Split-APK pairing, and automatic stripping of cloud project IDs and crash-reporting bindings.
    - **Download Integrity**: Obtain prebuilt binaries exclusively from official [GitHub Releases](https://github.com/ashurahen123/Ashura-Unity-Recovery/releases) and verify `SHA256SUMS.txt`, or audit and build directly from source. See **[SECURITY.md](SECURITY.md)** for full security policy and reporting guidelines.
 5. **Scope & Licensing**: Exporting a project does not guarantee zero compiler errors for arbitrary obfuscated binaries. Ashura-authored code is licensed under **[GPL-3.0](LICENSE)**; bundled upstream components and official runtime sources retain their respective licenses (see [`AshuraStudio/THIRD-PARTY-NOTICES.md`](AshuraStudio/THIRD-PARTY-NOTICES.md) and [`ThirdParty/SOURCES.md`](AshuraStudio/Ashura.LocalV9/ThirdParty/SOURCES.md)).
