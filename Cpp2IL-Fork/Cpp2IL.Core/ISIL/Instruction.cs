@@ -67,7 +67,7 @@ public class Instruction : IOperand
     /// 传入的栈槽局部。必须在首轮死代码消除前捕获，否则无直接读者的 <c>Move X8, &amp;stackSlot</c> 会被误删。
     /// </summary>
     public LocalVariable? Arm64HiddenReturnSlot;
-    public Instruction? Arm64FloatReturnCopy;
+    public Instruction[]? Arm64FloatReturnCopies;
     public bool NativeCatchProtected;
     public bool NativeCatchDispatch;
 

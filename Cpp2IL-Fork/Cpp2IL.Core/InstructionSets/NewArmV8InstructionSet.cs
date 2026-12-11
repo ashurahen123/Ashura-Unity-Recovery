@@ -979,6 +979,17 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
             return newInstruction;
         }
 
+        void TrackPossibleFloatReturn(Instruction call)
+        {
+            var copies = new Instruction[4];
+            for (var component = 0; component < copies.Length; component++)
+            {
+                var register = new Register(null, "V" + component);
+                copies[component] = Add(address, OpCode.Move, register, register);
+            }
+            call.Arm64FloatReturnCopies = copies;
+        }
+
         void AddCallAt(ulong target)
         {
             // An il2cpp API helper (box, array allocation, unbox, the cast helper, ...) frequently
@@ -1138,6 +1149,8 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
                 // Not a managed method, so we don't know its signature, preserve all argument registers
                 var call = Add(address, OpCode.Call, Imm(target), new Register(null, "X0"));
                 call.AddOperands(CallingConventions.ResolveForUnmanaged(context.AppContext, target));
+                if (MetadataResolver.IsArm64InterfaceInvoker(context.AppContext, target))
+                    TrackPossibleFloatReturn(call);
             }
         }
 
@@ -2322,8 +2335,7 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
                     var call = Add(address, OpCode.IndirectCall, ConvertOperand(instruction, 0), new Register(null, "X0") /* return value */);
                     call.AddOperands(CallingConventions.ResolveForUnmanaged(context.AppContext, address));
                     // Keep a separate SSA definition at the call boundary until Invoke's return type is known.
-                    var fp = new Register(null, "V0");
-                    call.Arm64FloatReturnCopy = Add(address, OpCode.Move, fp, fp);
+                    TrackPossibleFloatReturn(call);
                     ClearCallerSavedTracked();
                     break;
                 }

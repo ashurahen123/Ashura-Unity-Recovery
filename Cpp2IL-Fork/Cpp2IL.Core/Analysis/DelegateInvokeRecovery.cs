@@ -156,12 +156,7 @@ public static class DelegateInvokeRecovery
             if (call.Operands[1] is LocalVariable retLocal)
             {
                 retLocal.Type ??= invoke.ReturnType;
-                if (invoke.ReturnType.FullName is "System.Single" or "System.Double" &&
-                    call.Arm64FloatReturnCopy is { OpCode: OpCode.Move } copy)
-                {
-                    copy.SetOperand(1, retLocal);
-                    if (copy.Destination is LocalVariable fp) fp.Type = invoke.ReturnType;
-                }
+                Arm64CallingConventionResolver.BindFloatReturn(call, invoke);
             }
 
             if (isTailCall)

@@ -954,6 +954,7 @@ public static class InterfaceDispatchRecovery
 
             call.OpCode = resolved.IsVoid ? OpCode.CallVoid : OpCode.Call;
             call.SetOperands(newOps);
+            Arm64CallingConventionResolver.BindFloatReturn(call, resolved);
             call.ImplicitDefinition = null;
             return true;
         }
@@ -1105,6 +1106,7 @@ public static class InterfaceDispatchRecovery
 
         dispatch.OpCode = resolved.IsVoid ? OpCode.CallVoid : OpCode.Call;
         callingConventions?.RemapRawArguments(dispatch, resolved, method);
+        Arm64CallingConventionResolver.BindFloatReturn(dispatch, resolved);
 
         // name [invokeData+8] as the hidden MethodInfo param, like ResolveVirtualCalls. A tail call's target
         // register doubles as an argument slot, so a stale [invokeData] load can turn up as an argument too,

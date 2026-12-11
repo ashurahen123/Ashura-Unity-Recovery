@@ -10,6 +10,33 @@ namespace Cpp2IL.Core.Utils;
 // Oversized struct returns (>16B non-HFA) go via a pointer in X8, which is not an argument register.
 public class Arm64CallingConventionResolver : BaseCallingConventionResolver
 {
+    internal static void BindFloatReturn(Instruction call, MethodAnalysisContext target)
+    {
+        if (call.Arm64FloatReturnCopies is not { } copies || call.Destination is not LocalVariable result)
+            return;
+        var type = target.ReturnType;
+        var scalar = IsFloatingPoint(type);
+        var paths = scalar ? null : GetHfaFieldPaths(type);
+        if (!scalar && paths == null)
+            return;
+        result.Type = type;
+        for (var i = 0; i < (paths?.Length ?? 1); i++)
+        {
+            var copy = copies[i];
+            if (copy.OpCode != OpCode.Move || copy.Destination is not LocalVariable component)
+                continue;
+            if (paths == null)
+            {
+                copy.SetOperand(1, result);
+                component.Type = type;
+                continue;
+            }
+            var path = paths[i];
+            copy.SetOperand(1, new FieldReference(path[0], result, path[^1].Offset, path.Length > 1 ? path.Skip(1).ToArray() : null));
+            component.Type = path[^1].FieldType;
+        }
+    }
+
     private const int PtrSize = 8;
 
     private static readonly string[] IntegerRegisters = ["X0", "X1", "X2", "X3", "X4", "X5", "X6", "X7"];
