@@ -24,7 +24,7 @@
 
 1. **True Semantic Lifting Over Stub Padding**: Never masks missing semantics by emitting `return default;`, `throw null;`, or dropping failing branches — lifts logic faithfully from native instructions, ABI conventions, unwind tables, and IL2CPP metadata.
 2. **Hybrid Dual-Track Recovery & Progressive Clean-Room Replacement**: Alongside deeply customized `Cpp2IL-Fork`, `NetSpy`, and `AssetRipper` pipelines, Ashura introduces a zero-dependency clean-room native lifter ([`Ashura.NativeRecovery`](AshuraStudio/Ashura.NativeRecovery/)) that directly parses IL2CPP Metadata v31, ELF64 relocations, and `PT_GNU_EH_FRAME` unwind tables, progressively replacing upstream components module by module.
-3. **100% Local Offline & Transparent Static Auditing**: Zero cloud server, zero accounts, zero telemetry, zero paywall. Ships as a self-contained single-file `Ashura.exe` with a Roslyn AST diagnostic auditor (`--audit-code`) that exposes unresolved markers, syntax errors, empty bodies, and by-value returns in `ref`-returning members.
+3. **100% Local Offline & Transparent Static Auditing**: Runs entirely locally offline with zero network uploads or telemetry. Ships as a self-contained single-file `Ashura.exe` with a Roslyn AST diagnostic auditor (`--audit-code`) that exposes unresolved markers, syntax errors, empty bodies, and by-value returns in `ref`-returning members.
 
 ---
 

@@ -35,7 +35,7 @@
 
 1. **真实语义还原而非空壳填充**：严禁以 `return default;`、`throw null;` 或裁剪难解分支来掩盖语义缺失，坚持从底层原生指令、ABI 约定、展开表与元数据出发还原真实逻辑。
 2. **双轨混合恢复与渐进式洁净自研**：在深度定制的 `Cpp2IL-Fork` + `NetSpy` + `AssetRipper` 流水线之上，引入零外部依赖的自研原生恢复模块 [`Ashura.NativeRecovery`](AshuraStudio/Ashura.NativeRecovery/)（直读 ELF64、`.eh_frame` 与 IL2CPP Metadata v31 并直接提升 ARM64 指令为 C#），按模块逐步替换上游第三方组件。
-3. **100% 本地离线开源与透明诊断**：无云端服务器、无账号体系、无授权限制、无任何遥测上传，自带 .NET 10 运行时单文件交付，并内置 `--audit-code` Roslyn AST 级静态审计报告，透明呈现未解析标记、空体、语法错误与 `ref` 返回缺陷。
+3. **100% 本地离线开源与透明诊断**：全程本机离线运行，零网络上传与遥测行为，自带 .NET 10 运行时单文件交付，并内置 `--audit-code` Roslyn AST 级静态审计报告，透明呈现未解析标记、空体、语法错误与 `ref` 返回缺陷。
 
 ---
 
