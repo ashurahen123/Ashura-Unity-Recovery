@@ -18,7 +18,7 @@ internal sealed class DesktopWindow : Form
         (!Console.IsInputRedirected && args.All(a => !a.StartsWith('-')) &&
          (args.Length == 0 || OwnConsole()));
 
-    internal static void Run(List<string> paths, Func<string, Action<string>, string> convert)
+    internal static void Run(List<string> paths, Func<string, Action<string>, ConversionResult> convert)
     {
         if (OwnConsole()) FreeConsole();
         var thread = new Thread(() =>
@@ -36,7 +36,7 @@ internal sealed class DesktopWindow : Form
     private static readonly Color Ink = Color.FromArgb(27, 40, 57);
     private static readonly Color Muted = Color.FromArgb(84, 102, 122);
     private static readonly Color Accent = Color.FromArgb(0, 105, 100);
-    private readonly Func<string, Action<string>, string> convert;
+    private readonly Func<string, Action<string>, ConversionResult> convert;
     private readonly Label name = Line("选择或拖入安装包", 18, Ink);
     private readonly Label stage = Line("支持 APK、APKS 和 XAPK，可一次选择多个文件。", 10, Muted);
     private readonly Label detail = Line("", 10, Muted);
@@ -52,7 +52,7 @@ internal sealed class DesktopWindow : Form
     private string lastStage = "", lastAsset = "";
     private bool busy;
 
-    private DesktopWindow(Func<string, Action<string>, string> convert)
+    private DesktopWindow(Func<string, Action<string>, ConversionResult> convert)
     {
         this.convert = convert;
         Text = "Ashura · Unity 工程恢复";
@@ -133,8 +133,9 @@ internal sealed class DesktopWindow : Form
                 string record;
                 try
                 {
-                    output = await Task.Run(() => convert(file, Report));
-                    record = "已完成";
+                    var result = await Task.Run(() => convert(file, Report));
+                    output = result.Directory;
+                    record = $"已完成 · {result.AuditSummary}";
                 }
                 catch (Exception ex)
                 {

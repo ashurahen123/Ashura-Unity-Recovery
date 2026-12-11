@@ -25,3 +25,13 @@ dotnet publish AshuraStudio/Ashura.LocalV9/Ashura.LocalV9.csproj -c Release -r w
 ```
 
 本地转换项目位于 Ashura.LocalV9，自研 ARM64 方法恢复位于 Ashura.NativeRecovery。外部组件的来源见 [第三方组件说明](THIRD-PARTY-NOTICES.md)。
+
+## 核对脚本恢复情况
+
+转换记录显示默认游戏程序集 Assembly-CSharp 的静态统计。自定义程序集可单独指定目录：
+
+```powershell
+.\Ashura.exe --audit-code ".\Demo_UnityProject\Assets\Scripts\Assembly-CSharp"
+```
+
+输出 JSON 按声明统计方法、构造函数、运算符和访问器。带导出器诊断注释的成员优先归入 Marked，并列出文件和行号。其他成员分别计入无方法体、空方法体、仅返回字面量或 default、其余成员。自动属性的分号访问器计入无方法体。合法的空实现也可能来自原游戏。没有标记只能说明没找到这些注释，判断行为是否等价还需要原包或源码对照。FilesWithSyntaxErrors 单独统计有语法错误的文件。

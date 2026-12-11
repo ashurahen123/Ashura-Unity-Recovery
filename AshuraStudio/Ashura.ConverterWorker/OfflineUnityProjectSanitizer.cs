@@ -1,4 +1,8 @@
 using AssetRipper.Import.Structure.Assembly;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -13,18 +17,6 @@ namespace Ashura.ConverterWorker;
 internal static class OfflineUnityProjectSanitizer
 {
     private static readonly Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-
-    private static readonly Regex UsingCpp2IlRegex = new(
-        @"^[ \t]*using\s+(?:global::)?Cpp2ILInjected(?:\.[A-Za-z0-9_.]+)?\s*;\s*\r?\n",
-        RegexOptions.Multiline | RegexOptions.Compiled);
-
-    private static readonly Regex NoteDecompilerIssueStmtRegex = new(
-        @"(?:(?:global::)?Cpp2ILInjected\.)?Cpp2ILHelpers\.NoteDecompilerIssue\s*\(([^;]*)\)\s*;",
-        RegexOptions.Compiled);
-
-    private static readonly Regex Cpp2IlAttrLineRegex = new(
-        @"^[ \t]*\[(?:global::)?Cpp2ILInjected\.[^\]]*\]\s*\r?\n",
-        RegexOptions.Multiline | RegexOptions.Compiled);
 
     private static readonly Regex CloudIdLineRegex = new(
         @"^([ \t]*(?:cloudProjectId|organizationId)\s*:).*$",
@@ -208,13 +200,7 @@ internal static class OfflineUnityProjectSanitizer
                 continue;
             }
 
-            string updated = UsingCpp2IlRegex.Replace(text, "");
-            updated = Cpp2IlAttrLineRegex.Replace(updated, "");
-            updated = NoteDecompilerIssueStmtRegex.Replace(updated, m =>
-            {
-                string rawArg = m.Groups[1].Value.Trim().Replace("*/", "* /");
-                return $"/* [DecompilerNote] {rawArg} */";
-            });
+            string updated = CleanInjectedSyntax(text);
 
             if (!string.Equals(updated, text, StringComparison.Ordinal))
             {
@@ -223,6 +209,40 @@ internal static class OfflineUnityProjectSanitizer
             }
         }
         return cleaned;
+    }
+
+    private static string CleanInjectedSyntax(string text)
+    {
+        var source = SourceText.From(text);
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        var changes = new List<TextChange>();
+        static bool IsInjected(string? name) => name is "Cpp2ILInjected" or "global::Cpp2ILInjected" ||
+            name?.StartsWith("Cpp2ILInjected.", StringComparison.Ordinal) == true ||
+            name?.StartsWith("global::Cpp2ILInjected.", StringComparison.Ordinal) == true;
+
+        foreach (var node in root.DescendantNodes())
+        {
+            if (node is UsingDirectiveSyntax directive && IsInjected(directive.Name?.ToString()))
+                changes.Add(new TextChange(directive.Span, ""));
+            else if (node is AttributeListSyntax list && list.Attributes.Any(a => IsInjected(a.Name.ToString())))
+            {
+                var keep = list.Attributes;
+                for (int index = keep.Count - 1; index >= 0; index--)
+                    if (IsInjected(keep[index].Name.ToString())) keep = keep.RemoveAt(index);
+                changes.Add(new TextChange(list.Span, keep.Count == 0 ? "" : list.WithAttributes(keep).ToString()));
+            }
+            else if (node is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax call } statement &&
+                call.Expression.ToString() is "Cpp2ILHelpers.NoteDecompilerIssue" or
+                    "Cpp2ILInjected.Cpp2ILHelpers.NoteDecompilerIssue" or "global::Cpp2ILInjected.Cpp2ILHelpers.NoteDecompilerIssue" &&
+                call.ArgumentList.Arguments is [var arg] && arg.Expression.IsKind(SyntaxKind.StringLiteralExpression))
+            {
+                string message = arg.Expression.ToString().Replace("*/", "* /");
+                string replacement = $"/* [DecompilerNote] {message} */";
+                if (statement.Parent is not (BlockSyntax or SwitchSectionSyntax)) replacement = "{ " + replacement + " }";
+                changes.Add(new TextChange(statement.Span, replacement));
+            }
+        }
+        return changes.Count == 0 ? text : source.WithChanges(changes).ToString();
     }
 
     private static int SanitizeAsmdefs(string assetsDir, bool stripSdks)

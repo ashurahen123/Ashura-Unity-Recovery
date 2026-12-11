@@ -12,6 +12,18 @@ Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
 try { Console.Title = "Ashura APK 转 Unity · 离线版"; } catch { }
 
+if (args.Length > 0 && args[0].Equals("--audit-code", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Length != 2 || !Directory.Exists(args[1]))
+    {
+        Console.Error.WriteLine("--audit-code 需要一个现有的 C# 源码目录。");
+        return 2;
+    }
+    var audit = ScriptAudit.Read(args[1]);
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(audit, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+    return 0;
+}
+
 bool makeZip = false;
 bool keepSdks = true;
 bool noPause = false;
@@ -138,7 +150,7 @@ for (int idx = 0; idx < inputTargets.Count; idx++)
 
     try
     {
-        lastSuccessDir = ConvertSingleTarget(target, explicitOutDir, inputTargets.Count > 1, makeZip, keepSdks, logger);
+        lastSuccessDir = ConvertSingleTarget(target, explicitOutDir, inputTargets.Count > 1, makeZip, keepSdks, logger).Directory;
     }
     catch (Exception ex)
     {
@@ -181,6 +193,7 @@ static void PrintUsage()
     Console.WriteLine("  2) 命令行: Ashura.exe <安装包路径> [--out <输出目录>] [--zip] [--strip-sdks] [--no-pause] [--no-open]");
     Console.WriteLine();
     Console.WriteLine("  --gui              打开桌面转换界面");
+    Console.WriteLine("  --audit-code <C# 目录>   输出方法体统计和未解析标记位置（JSON）");
     Console.WriteLine("选项:");
     Console.WriteLine("  --out, -o <目录>   单包指定工程路径；多包指定各工程共用的父目录");
     Console.WriteLine("  --zip, -z          除生成工程目录外，额外同级打包一份 .zip 归档");
@@ -189,7 +202,7 @@ static void PrintUsage()
     Console.WriteLine("  --no-open          结束后不自动弹出资源管理器窗口");
 }
 
-static string ConvertSingleTarget(
+static ConversionResult ConvertSingleTarget(
     string inputPath,
     string? explicitOutDir,
     bool batch,
@@ -277,6 +290,8 @@ static string ConvertSingleTarget(
         NativeScriptRecovery.Restore(projectRoot, loadPaths, Console.WriteLine);
         var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => Console.WriteLine($"    {msg}"), !keepSdks);
 
+        var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts", "Assembly-CSharp"));
+        string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;
         var stagedZip = Path.Combine(tempWorkDir, "project.zip");
         if (outZipPath != null)
@@ -312,7 +327,8 @@ static string ConvertSingleTarget(
         Console.WriteLine("======================================================================");
         Console.ResetColor();
 
-        return outputProjectDir;
+        Console.WriteLine(auditSummary);
+        return new ConversionResult(outputProjectDir, auditSummary);
     }
     finally
     {
@@ -410,6 +426,8 @@ static void TryOpenFolder(string path)
     }
     catch { }
 }
+
+internal sealed record ConversionResult(string Directory, string AuditSummary);
 
 sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
 {
