@@ -1,4 +1,4 @@
-﻿using AssetRipper.Assets;
+using AssetRipper.Assets;
 using AssetRipper.SourceGenerated.Classes.ClassID_48;
 using AssetRipper.SourceGenerated.Extensions;
 using AssetRipper.SourceGenerated.Extensions.Enums.Shader.SerializedShader;
@@ -489,6 +489,31 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 			? BuildShadowCasterPassBody(category, mainTex2D, mainColor, hasAlphaClipProp, hasCutoffProp, cullLine)
 			: null;
 
+		// A queue offset controls draw order even when the blend equations are identical.
+		// Use the matching serialized SubShader when the source has pipeline-specific tags.
+		(string RenderType, string Queue) RenderTags(bool universal)
+		{
+			ISerializedSubShader? source = parsedForm.SubShaders.FirstOrDefault(sub =>
+			{
+				string? pipeline = ReadTag(sub, "RenderPipeline");
+				return universal ? pipeline == "UniversalPipeline" : string.IsNullOrEmpty(pipeline);
+			}) ?? parsedForm.SubShaders.FirstOrDefault();
+			return (ReadTag(source, "RenderType") ?? renderTypeTag, ReadTag(source, "Queue") ?? queueTag);
+		}
+
+		static string? ReadTag(ISerializedSubShader? sub, string name)
+		{
+			if (sub == null) return null;
+			foreach (var tag in sub.Tags.Tags)
+			{
+				if (!tag.Key.String.Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+				string value = tag.Value.String;
+				if (value.Length > 0 && !value.Any(char.IsControl) && !value.Contains('"') && !value.Contains('\\'))
+					return value;
+			}
+			return null;
+		}
+
 		StringBuilder sb = new();
 
 		// SubShader 1: Universal Render Pipeline (uses LightMode=UniversalForward so URP materials with
@@ -496,7 +521,8 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 		if (!shaderName.StartsWith("Hidden/", StringComparison.OrdinalIgnoreCase))
 		{
 			sb.Append("\tSubShader {\n");
-			sb.Append($"\t\tTags {{ \"RenderPipeline\"=\"UniversalPipeline\" \"RenderType\"=\"{renderTypeTag}\" \"Queue\"=\"{queueTag}\"");
+			var tags = RenderTags(true);
+			sb.Append($"\t\tTags {{ \"RenderPipeline\"=\"UniversalPipeline\" \"RenderType\"=\"{tags.RenderType}\" \"Queue\"=\"{tags.Queue}\"");
 			if (!string.IsNullOrEmpty(extraTags))
 			{
 				sb.Append(' ').Append(extraTags);
@@ -521,7 +547,8 @@ public sealed class DummyShaderTextExporter : ShaderExporterBase
 
 		// SubShader 2: Built-in Render Pipeline & generic fallback (renders identically without URP installed).
 		sb.Append("\tSubShader {\n");
-		sb.Append($"\t\tTags {{ \"RenderType\"=\"{renderTypeTag}\" \"Queue\"=\"{queueTag}\"");
+		var builtinTags = RenderTags(false);
+		sb.Append($"\t\tTags {{ \"RenderType\"=\"{builtinTags.RenderType}\" \"Queue\"=\"{builtinTags.Queue}\"");
 		if (!string.IsNullOrEmpty(extraTags))
 		{
 			sb.Append(' ').Append(extraTags);
