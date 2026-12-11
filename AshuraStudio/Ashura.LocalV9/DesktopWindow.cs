@@ -153,7 +153,7 @@ internal sealed class DesktopWindow : Form
             Visible = false
         };
         _zipToggle = new ModernToggle("同时打包 ZIP", false) { Size = new Size(132, 30) };
-        _stripToggle = new ModernToggle("剥离广告 SDK", false) { Size = new Size(138, 30) };
+        _stripToggle = new ModernToggle("剥离外围 SDK", false) { Size = new Size(138, 30) };
 
         _dropZone = new DropZonePanel
         {
