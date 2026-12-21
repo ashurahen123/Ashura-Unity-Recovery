@@ -141,8 +141,10 @@ public sealed class SafeAssemblyPublicizingProcessor : IAssetProcessor
 		{
 			type.IsNestedPublic = true;
 		}
-		else
+		else if (type.FullName is not ("<PrivateImplementationDetails>" or "_PrivateImplementationDetails_"))
 		{
+			// Each assembly owns its compiler data. Exposing it to other assemblies
+			// introduces ambiguous names for otherwise unrelated field initializers.
 			type.IsPublic = true;
 		}
 	}

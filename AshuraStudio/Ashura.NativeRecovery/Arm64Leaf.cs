@@ -9,18 +9,18 @@ public static class Arm64Leaf
         => Lift(code, returnType, argumentCount, address, resolve, null);
 
     public static string Lift(byte[] code, string returnType, int argumentCount, ulong address, Func<ulong, ManagedCall?>? resolve,
-        IReadOnlyDictionary<int, InstanceField>? instanceFields)
+        IReadOnlyDictionary<int, InstanceField>? instanceFields, Arm64Image? image = null)
     {
         var arguments = Enumerable.Range(0, argumentCount).Select(i => $"arg{i}").ToArray();
         string args = string.Join(", ", arguments.Select(name => $"{returnType} {name}"));
-        return $"public {(instanceFields == null ? "static " : "")}{returnType} Invoke({args})\n" + LiftBody(code, returnType, arguments, address, resolve, instanceFields);
+        return $"public {(instanceFields == null ? "static " : "")}{returnType} Invoke({args})\n" + LiftBody(code, returnType, arguments, address, resolve, instanceFields, image);
     }
 
     public static string LiftBody(byte[] code, string returnType, IReadOnlyList<string> arguments, ulong address = 0, Func<ulong, ManagedCall?>? resolve = null)
         => LiftBody(code, returnType, arguments, address, resolve, null);
 
     public static string LiftBody(byte[] code, string returnType, IReadOnlyList<string> arguments, ulong address, Func<ulong, ManagedCall?>? resolve,
-        IReadOnlyDictionary<int, InstanceField>? instanceFields)
+        IReadOnlyDictionary<int, InstanceField>? instanceFields, Arm64Image? image = null)
     {
         if (returnType == "bool")
             return Arm64BooleanField.LiftBody(code, arguments, instanceFields);
@@ -100,6 +100,36 @@ public static class Arm64Leaf
                     EmitPath(branch.Target, depth + 1, (string?[])values.Clone(), (string?[])types.Clone(),
                         (bool[])upperUnknown.Clone(), comparison, savedPair);
                     Emit("}");
+                    // B.HI skips exactly ADRP + ADD + indexed LDR. The taken path above
+                    // already returns the default, leaving only the proven in-range case.
+                    if (image != null && (word & 0xff00001f) == 0x54000008 &&
+                        branch.Target == offset + 16 && comparison is { Limit: int limit } guard)
+                    {
+                        uint page = BinaryPrimitives.ReadUInt32LittleEndian(code.AsSpan(offset + 4));
+                        uint add = BinaryPrimitives.ReadUInt32LittleEndian(code.AsSpan(offset + 8));
+                        uint load = BinaryPrimitives.ReadUInt32LittleEndian(code.AsSpan(offset + 12));
+                        int reg = (int)(page & 31), index = (int)(load >> 16 & 31);
+                        if ((page & 0x9f000000) == 0x90000000 && reg < 30 &&
+                            (add & 0xffc00000) == 0x91000000 && (add & 1023) == reg * 33 &&
+                            (load & 0xffe0fc00) is 0xb860d800 or 0xb8605800 &&
+                            (load & 1023) == reg * 33 && index != reg && index != 31 &&
+                            guard.Left == Read(index, "uint"))
+                        {
+                            long delta = (int)(((page >> 5 & 0x7ffff) << 2 | (page >> 29 & 3)) << 11) >> 11;
+                            ulong table = checked((ulong)((((long)address + offset + 4) & ~4095L) +
+                                delta * 4096 + (add >> 10 & 4095)));
+                            var constants = image.ReadConstants(table, limit + 1);
+                            string arms = string.Join(", ", constants.Select((value, i) =>
+                                (i == limit ? "_" : $"{i}u") + $" => {value}u"));
+                            string name = $"vTable{offset}";
+                            while (!usedNames.Add(name)) name = $"vTable{offset}_{++suffix}";
+                            Emit($"uint {name} = ({guard.Left}) switch {{ {arms} }};");
+                            values[reg] = name;
+                            types[reg] = "uint";
+                            upperUnknown[reg] = false;
+                            offset += 12;
+                        }
+                    }
                     continue;
                 }
                 // A compiler may defer saving LR until after its early-return guards.
@@ -226,11 +256,12 @@ public static class Arm64Leaf
                     string op = (word >> 29 & 3) switch { 0 => "&", 1 => "|", _ => "^" };
                     expression = $"{Read(rn, type)} {op} {right}";
                 }
-                else if ((word & 0x7f800000) == 0x11000000 && rn != 31 && rd != 31) // ADD immediate
+                else if ((word & 0x3f800000) == 0x11000000 && rn != 31 && rd != 31) // ADD/SUB immediate
                 {
                     uint immediate = (word >> 10) & 4095;
                     if ((word & (1u << 22)) != 0) immediate <<= 12;
-                    expression = $"unchecked({Read(rn, type)} + ({type}){immediate})";
+                    string op = (word & (1u << 30)) == 0 ? "+" : "-";
+                    expression = $"unchecked({Read(rn, type)} {op} ({type}){immediate})";
                 }
                 else if ((word & 0x7fe0fc00) == 0x1ac00800) // UDIV
                     expression = $"{Read(rm, type)} == 0 ? ({type})0 : {Read(rn, type)} / {Read(rm, type)}";
@@ -242,7 +273,8 @@ public static class Arm64Leaf
                     if ((word & (1u << 22)) != 0) immediate <<= 12;
                     string left = Read(rn, type), right = immediateForm ? $"({type}){immediate}" : Read(rm, type);
                     string signed = type == "uint" ? "int" : "long";
-                    comparison = new Comparison(left, right, Read(rn, signed), immediateForm ? immediate.ToString(System.Globalization.CultureInfo.InvariantCulture) : Read(rm, signed));
+                    comparison = new Comparison(left, right, Read(rn, signed), immediateForm ? immediate.ToString(System.Globalization.CultureInfo.InvariantCulture) : Read(rm, signed),
+                        immediateForm && rd == 31 && type == "uint" && immediate < 256 ? (int)immediate : null);
                     expression = $"unchecked(({type})({left} - {right}))";
                 }
                 else if ((word & 0x7fe0fc00) is 0x0b000000 or 0x4b000000) // unshifted ADD/SUB
@@ -250,6 +282,10 @@ public static class Arm64Leaf
                     string op = (word & (1u << 30)) == 0 ? "+" : "-";
                     expression = $"unchecked({Read(rn, type)} {op} {Read(rm, type)})";
                 }
+                else if ((word & 0x7fe0fc00) == 0x1b007c00) // MUL
+                    expression = $"unchecked({Read(rn, type)} * {Read(rm, type)})";
+                else if ((word & 0x7fe00c00) == 0x1a800400 && comparison is { } inc) // CSINC
+                    expression = $"{inc.Test((word >> 12) & 15)} ? {Read(rn, type)} : unchecked({Read(rm, type)} + 1u)";
                 else if ((word & 0x7fe00c00) == 0x1a800000 && comparison is { } cmp)
                 {
                     string condition = cmp.Test((word >> 12) & 15);
@@ -271,7 +307,7 @@ public static class Arm64Leaf
         }
     }
 
-    private readonly record struct Comparison(string Left, string Right, string SignedLeft, string SignedRight)
+    private readonly record struct Comparison(string Left, string Right, string SignedLeft, string SignedRight, int? Limit)
     {
         public string Test(uint condition) => condition switch
         {

@@ -32,7 +32,7 @@ try
     var calls = new Lazy<DirectCalls>(() => new DirectCalls(elf, images, methods));
     var code = elf.ReadMethod(address);
     Console.WriteLine(Arm64Leaf.Lift(code, signature.ScalarType, signature.ArgumentCount, address, target => calls.Value.Resolve(target),
-        signature.Instance == null ? null : elf.InstanceFields(signature.Instance)));
+        signature.Instance == null ? null : elf.InstanceFields(signature.Instance), elf));
     return 0;
 }
 catch (Exception error) when (error is IOException or InvalidDataException or FormatException or OverflowException or ArgumentException or NotSupportedException)

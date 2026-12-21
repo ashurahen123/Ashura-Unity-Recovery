@@ -19,8 +19,8 @@ internal sealed class ScriptAudit
     public List<string> ByValueReturnInRefMembers { get; } = new();
     public List<string> MarkedLocations { get; } = new();
 
-    public string Describe() => Files == 0 ? "未找到默认游戏程序集的 C# 文件" :
-        $"Assembly-CSharp · {Members} 个成员，{Marked} 个带未解析标记，{Empty} 个空体，{ThrowOnly} 个仅抛异常，{LiteralOrDefaultReturn} 个仅返回常量或默认值（静态统计）";
+    public string Describe() => Files == 0 ? "未找到导出的 C# 脚本" :
+        $"脚本审计 · {Files} 个文件，{FilesWithSyntaxErrors} 个文件有语法错误，{Members} 个成员，{Marked} 个带未解析标记，{Empty} 个空体，{ThrowOnly} 个仅抛异常，{LiteralOrDefaultReturn} 个仅返回常量或默认值（静态统计）";
 
     public static ScriptAudit Read(string directory)
     {

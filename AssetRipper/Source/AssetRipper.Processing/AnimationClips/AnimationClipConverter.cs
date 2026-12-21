@@ -188,8 +188,14 @@ public readonly partial struct AnimationClipConverter
 			return;
 		}
 
-		ReadOnlySpan<float> slopeValues = [0, 0, 0, 0]; // no slopes - 0 values
-
+		int stride = checked((int)dense.CurveCount);
+		if (!(dense.SampleRate > 0) || !float.IsFinite(dense.SampleRate) ||
+			(long)dense.FrameCount * stride > dense.SampleArray.Count)
+		{
+			throw new InvalidDataException("Invalid dense animation sample data.");
+		}
+		Span<float> incoming = stackalloc float[4];
+		Span<float> outgoing = stackalloc float[4];
 		float[] rentedArray = ArrayPool<float>.Shared.Rent(dense.SampleArray.Count);
 		dense.SampleArray.CopyTo(rentedArray);
 		ReadOnlySpan<float> curveValues = new(rentedArray, 0, dense.SampleArray.Count);
@@ -206,7 +212,22 @@ public readonly partial struct AnimationClipConverter
 				int framePosition = frameOffset + curveIndex;
 				if (binding.IsTransform())
 				{
-					AddTransformCurve(time, binding, curveValues, slopeValues, slopeValues, framePosition, path);
+					incoming.Clear();
+					outgoing.Clear();
+					// Dense samples have no authored tangents. Match the secant on both
+					// sides of each interval to avoid easing at every sampled frame.
+					if (binding.TransformType() is TransformType.Translation or TransformType.Scaling)
+					{
+						for (int axis = 0; axis < 3; axis++)
+						{
+							int p = framePosition + axis;
+							if (frameIndex > 0)
+								incoming[axis] = (curveValues[p] - curveValues[p - stride]) * dense.SampleRate;
+							if (frameIndex + 1 < dense.FrameCount)
+								outgoing[axis] = (curveValues[p + stride] - curveValues[p]) * dense.SampleRate;
+						}
+					}
+					AddTransformCurve(time, binding, curveValues, incoming, outgoing, framePosition, path);
 					curveIndex += binding.TransformType().GetDimension();
 				}
 				else if (binding.CustomType == (byte)BindingCustomType.None)

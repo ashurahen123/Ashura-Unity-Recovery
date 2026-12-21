@@ -19,6 +19,6 @@ public record GameData(
 
 	public static GameData FromGameStructure(GameStructure gameStructure)
 	{
-		return new(gameStructure.FileCollection, gameStructure.FileCollection.GetMaxUnityVersion(), gameStructure.AssemblyManager, gameStructure.PlatformStructure);
+		return new(gameStructure.FileCollection, gameStructure.ProjectVersion, gameStructure.AssemblyManager, gameStructure.PlatformStructure);
 	}
 }

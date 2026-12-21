@@ -75,19 +75,24 @@ internal static class NativeScriptRecovery
                                 bool visible = method.Body.DescendantNodes().OfType<InvocationExpressionSyntax>()
                                     .Any(i => i.Expression.ToString().Replace("@", "") == expected);
                                 return visible ? call : null;
-                            }, fields);
+                            }, fields, image);
                             if (fields != null) log($"自研实例方法 {type}.{method.Identifier.ValueText}");
                         }
-                        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException) { continue; }
+                        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or OverflowException) { continue; }
                         var source = tree.GetText();
                         var line = source.Lines.GetLineFromPosition(method.Body.SpanStart);
                         string indent = new string(line.ToString().TakeWhile(char.IsWhiteSpace).ToArray());
                         string newline = source.Lines[0].EndIncludingLineBreak - source.Lines[0].End == 2 ? "\r\n" : "\n";
+                        foreach (var trivia in method.GetLeadingTrivia())
+                            if (trivia.IsKind(SyntaxKind.SingleLineCommentTrivia) &&
+                                trivia.ToString().StartsWith("// [AnalysisSummary]", StringComparison.Ordinal))
+                                changes.Add(new TextChange(trivia.Span, ""));
+                        restored++;
                         changes.Add(new TextChange(method.Body.Span, body.Replace("\n", newline + indent)));
                     }
                     if (changes.Count == 0) continue;
                     File.WriteAllText(file, tree.GetText().WithChanges(changes).ToString());
-                    restored += changes.Count;
+
                 }
             }
             log($"自研 ARM64 逻辑还原完成，共写入 {restored} 个方法体。");

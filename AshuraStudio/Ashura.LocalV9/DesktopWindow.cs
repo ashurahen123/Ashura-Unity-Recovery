@@ -449,7 +449,7 @@ internal sealed class DesktopWindow : Form
         using var dialog = new OpenFileDialog
         {
             Multiselect = true,
-            Filter = "Unity 安装包 (*.apk;*.apks;*.xapk)|*.apk;*.apks;*.xapk|所有文件 (*.*)|*.*",
+            Filter = "Unity 安装包 (*.apk;*.apks;*.xapk;*.apkm;*.zip)|*.apk;*.apks;*.xapk;*.apkm;*.zip|所有文件 (*.*)|*.*",
             Title = "Ashura · 选择一个或多个 Unity 安装包"
         };
         if (dialog.ShowDialog(this) == DialogResult.OK)
@@ -817,7 +817,7 @@ internal sealed class DesktopWindow : Form
 
             string headline = _dragActive
                 ? "松开鼠标，立即开始本地离线工程重建"
-                : (_busy ? "正在本地执行转换队列，请查看下方实时管线进度" : "拖入 APK / APKS / XAPK 安装包，或点击选择文件");
+                : (_busy ? "正在本地执行转换队列，请查看下方实时管线进度" : "拖入 APK / APKS / XAPK / APKM / ZIP 安装包，或点击选择文件");
             TextRenderer.DrawText(g, headline, headFont, new Rectangle(textX, (int)targetRect.Y + 18, textW, 28),
                 _dragActive ? DesktopTheme.Cyan : DesktopTheme.TextPrimary,
                 TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
@@ -882,7 +882,7 @@ internal sealed class DesktopWindow : Form
         private static readonly string[] StageNames = ["解包校验", "IL2CPP 还原", "语义与场景", "工程导出", "Shader 与清洗"];
 
         private string _title = "引擎就绪 · 等待输入安装包";
-        private string _stageText = "支持单包与多包队列，完成后自动执行 Assembly-CSharp 静态审计";
+        private string _stageText = "支持单包与多包队列，完成后自动审计全部导出脚本";
         private string _detailText = "";
         private int _activeStep; // 0 = idle, 1..5 = running, 6 = completed
         private bool _failed;
@@ -1186,7 +1186,7 @@ internal sealed class DesktopWindow : Form
                 using var f2 = DesktopTheme.UiFont(8.5f);
                 int midY = (int)(emptyRect.Y + emptyRect.Height * 0.5f);
                 TextRenderer.DrawText(g, "暂无转换记录", f1, new Rectangle(0, midY - 22, Width, 22), DesktopTheme.TextSecondary, TextFormatFlags.HorizontalCenter);
-                TextRenderer.DrawText(g, "拖入 APK / APKS / XAPK 至上方舱口即可开始离线重建，双击记录可快速打开工程目录", f2, new Rectangle(20, midY + 4, Width - 40, 22), DesktopTheme.TextMuted, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(g, "拖入 APK / APKS / XAPK / APKM / ZIP 至上方舱口即可开始离线重建，双击记录可快速打开工程目录", f2, new Rectangle(20, midY + 4, Width - 40, 22), DesktopTheme.TextMuted, TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis);
                 return;
             }
 

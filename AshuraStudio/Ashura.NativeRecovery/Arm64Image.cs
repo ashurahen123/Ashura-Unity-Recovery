@@ -6,7 +6,7 @@ namespace Ashura.NativeRecovery;
 public sealed partial class Arm64Image
 {
     private readonly byte[] data;
-    private readonly List<(ulong Address, ulong Offset, ulong Size, bool Executable)> segments = new();
+    private readonly List<(ulong Address, ulong Offset, ulong Size, bool Executable, bool ReadOnly)> segments = new();
     private readonly Dictionary<ulong, ulong> pointers = new();
     private ulong[]? executableEntries;
     private Arm64ExceptionMap? unwind;
@@ -28,7 +28,7 @@ public sealed partial class Arm64Image
                 if (U32(p) != 1) continue;
                 ulong offset = U64(p + 8), size = U64(p + 32);
                 if (offset + size > (ulong)data.Length) throw new InvalidDataException("Invalid ELF segment.");
-                segments.Add((U64(p + 16), offset, size, (U32(p + 4) & 1) != 0));
+                segments.Add((U64(p + 16), offset, size, (U32(p + 4) & 1) != 0, (U32(p + 4) & 6) == 4));
             }
             for (int i = 0; i < U16(60); i++)
             {
@@ -41,6 +41,28 @@ public sealed partial class Arm64Image
                     if (U64(j + 8) == 1027) pointers.Add(U64(j), U64(j + 16)); // R_AARCH64_RELATIVE
             }
         }
+    }
+
+    internal uint[] ReadConstants(ulong address, int count)
+    {
+        if ((address & 3) != 0 || count is < 1 or > 256)
+            throw new InvalidDataException("Invalid switch table size or alignment.");
+        ulong length = (ulong)count * 4;
+        foreach (var s in segments)
+        {
+            if (!s.ReadOnly || address < s.Address || s.Size < length || address - s.Address > s.Size - length) continue;
+            int start = checked((int)(s.Offset + (address - s.Address)));
+            var words = new uint[count];
+            for (int i = 0; i < count; i++)
+            {
+                ulong at = address + (ulong)i * 4;
+                if (pointers.ContainsKey(at) || (at >= 4 && pointers.ContainsKey(at - 4)))
+                    throw new NotSupportedException("Relocated switch table.");
+                words[i] = U32(start + i * 4);
+            }
+            return words;
+        }
+        throw new NotSupportedException("Expected file-backed read-only switch data.");
     }
 
     private int Offset(ulong address, int count, bool executable = false)

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using Ashura.ConverterWorker;
+using Ashura.LocalV9;
 using AssetRipper.Export.Configuration;
 using AssetRipper.Export.UnityProjects;
 using AssetRipper.Import.Configuration;
@@ -122,7 +123,7 @@ if (inputTargets.Count == 0)
             using var dialog = new System.Windows.Forms.OpenFileDialog
             {
                 Title = "Ashura APK 转 Unity · 选择安装包",
-                Filter = "Unity 安装包 (*.apk;*.apks;*.xapk)|*.apk;*.apks;*.xapk",
+                Filter = "Unity 安装包 (*.apk;*.apks;*.xapk;*.apkm;*.zip)|*.apk;*.apks;*.xapk;*.apkm;*.zip",
                 Multiselect = true
             };
             if (dialog.ShowDialog() == System.Windows.Forms.DialogResult.OK)
@@ -180,8 +181,8 @@ static void PrintBanner()
 {
     Console.ForegroundColor = ConsoleColor.Cyan;
     Console.WriteLine("======================================================================");
-    Console.WriteLine("   Ashura APK 转 Unity · 离线版");
-    Console.WriteLine("   支持: .apk / .apks / .xapk / 已解包目录  (Unity 2021 / 2022 / 6000)");
+    Console.WriteLine("   Ashura APK 转 Unity · 离线版 " + typeof(AndroidPackageSet).Assembly.GetName().Version?.ToString(3));
+    Console.WriteLine("   支持: .apk / .apks / .xapk / .apkm / .zip / 已解包目录  (Unity 2021 / 2022 / 6000)");
     Console.WriteLine("   双击选择安装包，或将安装包拖到 Ashura.exe 上。");
     Console.WriteLine("======================================================================");
     Console.ResetColor();
@@ -190,7 +191,7 @@ static void PrintBanner()
 static void PrintUsage()
 {
     Console.WriteLine("用法:");
-    Console.WriteLine("  1) 直接将 .apk / .apks / .xapk 拖拽到 Ashura.exe 上");
+    Console.WriteLine("  1) 直接将 .apk / .apks / .xapk / .apkm / .zip 拖拽到 Ashura.exe 上");
     Console.WriteLine("  2) 命令行: Ashura.exe <安装包路径> [--out <输出目录>] [--zip] [--strip-sdks] [--no-pause] [--no-open]");
     Console.WriteLine();
     Console.WriteLine("  --gui              打开桌面转换界面");
@@ -252,6 +253,8 @@ static ConversionResult ConvertSingleTarget(
         logger.Step("1/5", $"输出目标目录: {outputProjectDir}");
 
         var loadPaths = PrepareInputPaths(fullInput, tempWorkDir, ext);
+        var assetPaths = AndroidPackageSet.Prepare(loadPaths, tempWorkDir, msg => logger.Step("1/5", msg));
+        LocalFileSystem.Instance.TemporaryDirectory = Path.Combine(tempWorkDir, "import");
 
         var settings = new FullConfiguration();
         settings.ResetToDefaultValues();
@@ -265,7 +268,7 @@ static ConversionResult ConvertSingleTarget(
         logger.ResetCounters();
 
         logger.Step("2/5", "加载 Unity 资源与 IL2CPP 脚本还原...");
-        var gameData = handler.Load(loadPaths, LocalFileSystem.Instance);
+        var gameData = handler.Load(assetPaths, LocalFileSystem.Instance);
 
         if (gameData.GameBundle.FetchAssetCollections().FirstOrDefault() == null
             && gameData.AssemblyManager.GetAssemblies().FirstOrDefault() == null)
@@ -278,6 +281,7 @@ static ConversionResult ConvertSingleTarget(
         GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
 
         logger.Step("4/5", "导出完整 Unity 工程文件（Assets / ProjectSettings / Packages）...");
+        var androidData = gameData.PlatformStructure?.GameDataPath;
         handler.Export(gameData, rawExportDir, LocalFileSystem.Instance);
         gameData = null!;
         handler = null!;
@@ -287,6 +291,7 @@ static ConversionResult ConvertSingleTarget(
         var projectRoot = Directory.Exists(exportedSub) ? exportedSub : rawExportDir;
 
         logger.Step("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
+        AndroidPackageSet.RestoreStreaming(androidData, projectRoot, msg => logger.Step("5/5", msg));
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
         bool matchesBurst = false;
         NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); },
@@ -297,7 +302,7 @@ static ConversionResult ConvertSingleTarget(
         var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => { Console.WriteLine($"    {msg}"); logger.EmitTelemetry(msg); }, !keepSdks);
 
 
-        var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts", "Assembly-CSharp"));
+        var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;
         var stagedZip = Path.Combine(tempWorkDir, "project.zip");
@@ -330,7 +335,7 @@ static ConversionResult ConvertSingleTarget(
         Console.WriteLine($"  核心资产统计  ：{summary.TotalScripts} 个 C# 脚本 | {summary.TotalScenes} 个场景 | {summary.TotalPrefabs} 个预制体");
         Console.WriteLine($"  Shader 重构   ：总计 {summary.TotalShaders} 个（原版 {summary.OriginalShaders} / 双管线重构 {summary.ReconstructedDualRpShaders} / 裸 Dummy {summary.RemainingBareDummyShaders} / 结构错 {summary.ShaderStructuralErrors}）");
         Console.WriteLine($"  纯净度校验    ：清洗阶段移除包依赖={summary.CleanedManifest} | 清除云端绑定={summary.CleanedProjectSettings} | 工具残留={summary.RemainingCpp2IlRefs}");
-        Console.WriteLine("  提示：打开 Unity Hub → Add project from disk → 选中上方工程目录。");
+        Console.WriteLine($"  打开工程：在 Unity Hub 添加上方目录，使用 Unity Editor {unityVer} 打开。");
         Console.WriteLine("======================================================================");
         Console.ResetColor();
 
@@ -376,7 +381,7 @@ static List<string> PrepareInputPaths(string fullInput, string tempWorkDir, stri
         return [fullInput];
     }
 
-    if (ext is "APKS" or "XAPK" or "ZIP")
+    if (ext is "APKS" or "XAPK" or "APKM" or "ZIP")
     {
         var extractDir = Path.Combine(tempWorkDir, "unpacked");
         Directory.CreateDirectory(extractDir);
@@ -392,7 +397,7 @@ static List<string> PrepareInputPaths(string fullInput, string tempWorkDir, stri
                 if (!destPath.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("安全拦截：检测到异常压缩包路径（Zip-Slip）。");
                 Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
-                entry.ExtractToFile(destPath, overwrite: true);
+                entry.ExtractToFile(destPath, overwrite: false);
             }
         }
 
@@ -404,7 +409,7 @@ static List<string> PrepareInputPaths(string fullInput, string tempWorkDir, stri
         if (results.Count > 0)
         {
             Console.WriteLine($"    已从 {ext} 解包 {apks.Count} 个分包 APK 与 {obbs.Count} 个 OBB 资源文件。");
-            return results;
+            return AndroidPackageSet.Select(results, extractDir, Console.WriteLine);
         }
         return [extractDir];
     }

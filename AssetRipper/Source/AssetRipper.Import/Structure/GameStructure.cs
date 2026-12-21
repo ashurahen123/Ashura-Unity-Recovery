@@ -18,6 +18,7 @@ public sealed class GameStructure : IDisposable
 	public PlatformGameStructure? MixedStructure { get; private set; }
 	public IAssemblyManager AssemblyManager { get; set; }
 	public FileSystem FileSystem { get; }
+	public UnityVersion ProjectVersion { get; private set; }
 
 	private GameStructure(List<string> paths, FileSystem fileSystem, CoreConfiguration configuration)
 	{
@@ -77,12 +78,21 @@ public sealed class GameStructure : IDisposable
 			filePaths = PlatformStructure.Files.Union(MixedStructure.Files).Select(pair => pair.Value);
 		}
 
+		// Bundled DLC can be built with a different editor patch than the Android player.
+		UnityVersion playerVersion = default;
+		if (PlatformStructure is AndroidGameStructure android)
+		{
+			playerVersion = android.Version.GetValueOrDefault();
+			if (playerVersion == default && AssemblyManager is IL2CppManager il2cpp)
+				playerVersion = il2cpp.UnityVersion;
+		}
 		FileCollection = new GameBundle();
 		FileCollection.InitializeFromPaths(
 			filePaths,
 			assetFactory,
 			FileSystem,
-			new GameInitializer(PlatformStructure, MixedStructure, FileSystem, defaultVersion, targetVersion));
+			new GameInitializer(PlatformStructure, MixedStructure, FileSystem, defaultVersion, targetVersion, playerVersion));
+		ProjectVersion = targetVersion != default ? targetVersion : playerVersion != default ? playerVersion : FileCollection.GetMaxUnityVersion();
 	}
 
 	[MemberNotNull(nameof(AssemblyManager))]
