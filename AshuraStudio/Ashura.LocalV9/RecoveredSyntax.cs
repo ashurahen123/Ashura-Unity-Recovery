@@ -33,9 +33,13 @@ internal static class RecoveredSyntax
         bool delegates = source.Contains("= delegate(") && source.Contains("_i__Field");
         bool embedded = source.Contains("class EmbeddedAttribute");
         bool adds = source.Contains("._version = ") && source.Contains("._items;");
-        if (!(metadata || adds || closures || finalizers || generics || delegates || embedded)) return source;
+        bool animator = source.Contains("AnimatorStateInfo") && source.Contains(".m_Loop");
+        bool backing = source.Contains("_k__BackingField =");
+        bool offsets = source.Contains("object ") && source.Contains(" - ");
+        if (!(backing || offsets || animator || metadata || adds || closures || finalizers || generics || delegates || embedded)) return source;
         var root = CSharpSyntaxTree.ParseText(source).GetRoot();
         var edits = new List<TextChange>();
+        if (animator) RestoreAnimatorState(root, edits);
         if (metadata)
             foreach (var directive in root.DescendantNodes().OfType<UsingDirectiveSyntax>())
                 if (directive.ToString() == "using Unity.IL2CPP.Metadata;" && !directive.ContainsDirectives)
@@ -122,6 +126,8 @@ internal static class RecoveredSyntax
             }
         }
         if (adds) RestoreAdds(root, edits);
+        if (backing) RestoreInitializers(root, edits);
+        if (offsets) RemoveDeadOffsets(root, edits);
         if (edits.Count == 0) return source;
         var result = root.GetText().WithChanges(edits).ToString();
         return !root.ContainsDiagnostics && CSharpSyntaxTree.ParseText(result).GetDiagnostics()
@@ -180,6 +186,135 @@ internal static class RecoveredSyntax
             if (parent.DescendantNodes().OfType<IdentifierNameSyntax>().Any(id =>
                 id.SpanStart >= slow.SpanStart && (id.Identifier.Text == storage || id.Identifier.Text == v))) continue;
             edits.Add(new(span, slow.Statements.Count == 1 ? add + ";" : slow.ToString()));
+        }
+    }
+    // An IL2CPP struct copy may be printed as writes to Unity's private fields.
+    // Match the complete copy sequence, not the layout of any one Unity version.
+    private static void RestoreAnimatorState(SyntaxNode root, List<TextChange> edits)
+    {
+        const string info = "global::UnityEngine.AnimatorStateInfo";
+        foreach (var prop in root.DescendantNodes().OfType<PropertyDeclarationSyntax>())
+        {
+            if (prop.Type.ToString() != info || prop.AccessorList is not { Accessors.Count: 2 } accessors ||
+                prop.ContainsDirectives || !accessors.ToString().Contains("return this;") ||
+                !accessors.ToString().Contains("this." + prop.Identifier.Text + ".m_Loop") ||
+                !accessors.Accessors.All(a => a.Body != null && a.AttributeLists.Count == 1 &&
+                    a.AttributeLists[0].ToString() == "[global::System.Runtime.CompilerServices.CompilerGenerated]" &&
+                    !a.Body.DescendantNodes().OfType<InvocationExpressionSyntax>().Any())) continue;
+            foreach (var accessor in accessors.Accessors)
+                edits.Add(new(accessor.Body!.Span, ";"));
+        }
+        foreach (var method in root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+        {
+            if (method is not ConstructorDeclarationSyntax &&
+                method is not MethodDeclarationSyntax { Identifier.ValueText: "OnStateEnter" or "OnStateExit" or "OnStateUpdate" or "OnStateIK" or "OnStateMove" }) continue;
+            var candidates = method.ParameterList.Parameters.Where(p => p.Type?.ToString() == info).ToArray();
+            if (candidates.Length != 1) continue;
+            string source = candidates[0].Identifier.Text;
+            foreach (var block in method.DescendantNodes().OfType<BlockSyntax>())
+            {
+                var stmts = block.Statements;
+                for (int i = 0; i + 4 < stmts.Count; i++)
+                {
+                    if (stmts[i] is not LocalDeclarationStatementSyntax temp || temp.Declaration.Type.ToString() != info ||
+                        temp.Declaration.Variables.Count != 1 || temp.Declaration.Variables[0].Initializer?.Value is not MemberAccessExpressionSyntax dest ||
+                        dest.Expression is not (ThisExpressionSyntax or IdentifierNameSyntax)) continue;
+                    string name = temp.Declaration.Variables[0].Identifier.Text;
+                    if (stmts[i+4].ToString() != $"{dest} = {name};") continue;
+                    var writes = stmts.Skip(i+1).Take(3).OfType<ExpressionStatementSyntax>()
+                        .Select(s => s.Expression).OfType<AssignmentExpressionSyntax>().ToArray();
+                    if (writes.Length != 3 || writes.Any(a => !a.IsKind(SyntaxKind.SimpleAssignmentExpression)) ||
+                        writes[0].Left.ToString() != name + ".m_Loop" || writes[1].Left.ToString() != name + ".m_Name" ||
+                        writes[2].Left.ToString() != name + ".m_Loop" || writes[0].Right is not CastExpressionSyntax cast ||
+                        cast.Type.ToString() != "int") continue;
+                    var reads = new List<LocalDeclarationStatementSyntax>();
+                    bool FromField(ExpressionSyntax expression, string field)
+                    {
+                        string member = source + "." + field;
+                        if (expression.ToString() == member) return true;
+                        if (expression is not IdentifierNameSyntax id) return false;
+                        var local = stmts.Take(i).OfType<LocalDeclarationStatementSyntax>().LastOrDefault(l =>
+                            l.Declaration.Variables.Count == 1 && l.Declaration.Variables[0].Identifier.Text == id.Identifier.Text &&
+                            l.Declaration.Variables[0].Initializer?.Value.ToString() == member);
+                        if (local == null || block.DescendantNodes().OfType<IdentifierNameSyntax>()
+                            .Count(t => t.Identifier.Text == id.Identifier.Text) != 1) return false;
+                        reads.Add(local);
+                        return true;
+                    }
+                    if (!FromField(cast.Expression, "m_Length") || !FromField(writes[1].Right, "m_Name") ||
+                        !FromField(writes[2].Right, "m_Loop") || block.DescendantNodes().OfType<IdentifierNameSyntax>()
+                            .Count(t => t.Identifier.Text == name) != 4 || block.ContainsDirectives) continue;
+                    foreach (var read in reads) edits.Add(new(read.Span, ""));
+                    edits.Add(new(TextSpan.FromBounds(temp.SpanStart, stmts[i+4].Span.End), $"{dest} = {source};"));
+                }
+            }
+        }
+    }
+    private static void RestoreInitializers(SyntaxNode root, List<TextChange> edits)
+    {
+        var types = root.DescendantNodes().OfType<TypeDeclarationSyntax>()
+            .Where(t => t.TypeParameterList == null)
+            .ToLookup(t => "global::" + string.Join(".", t.AncestorsAndSelf().Reverse().Select(n => n switch
+            {
+                TypeDeclarationSyntax c => c.Identifier.Text,
+                BaseNamespaceDeclarationSyntax ns => ns.Name.ToString(),
+                _ => null
+            }).Where(n => n != null)));
+        foreach (var creation in root.DescendantNodes().OfType<ObjectCreationExpressionSyntax>())
+        {
+            if (creation.Initializer == null) continue;
+            var matches = types[creation.Type.ToString()];
+            if (matches.Count() != 1) continue;
+            var members = matches.First().Members;
+            foreach (var set in creation.Initializer.Expressions.OfType<AssignmentExpressionSyntax>())
+            {
+                if (set.Left is not IdentifierNameSyntax id || !set.IsKind(SyntaxKind.SimpleAssignmentExpression)) continue;
+                string raw = id.Identifier.ValueText;
+                const string suffix = "_k__BackingField";
+                if (!raw.StartsWith('_') || !raw.EndsWith(suffix, StringComparison.Ordinal) || raw.Length <= suffix.Length + 1) continue;
+                string name = raw[1..^suffix.Length];
+                if (members.OfType<FieldDeclarationSyntax>().SelectMany(f => f.Declaration.Variables).Any(v => v.Identifier.ValueText == raw)) continue;
+                var property = members.OfType<PropertyDeclarationSyntax>().FirstOrDefault(p => p.Identifier.ValueText == name &&
+                    p.Modifiers.Any(SyntaxKind.PublicKeyword) && p.AccessorList?.Accessors.Any(a =>
+                        a.IsKind(SyntaxKind.SetAccessorDeclaration) && a.Modifiers.Count == 0 && a.SemicolonToken.IsKind(SyntaxKind.SemicolonToken)) == true);
+                if (property != null && !edits.Any(e => e.Span.OverlapsWith(id.Span)))
+                    edits.Add(new(id.Span, property.Identifier.Text));
+            }
+        }
+    }
+
+    // Unused IL2CPP stack-address temporaries can surface as illegal object -
+    // integer expressions. Only discard a dead calculation or an initialization
+    // immediately overwritten by an out argument. Leave live operands untouched.
+    private static void RemoveDeadOffsets(SyntaxNode root, List<TextChange> edits)
+    {
+        foreach (var method in root.DescendantNodes().OfType<BaseMethodDeclarationSyntax>())
+        {
+            if (method.Body == null || method.ContainsDirectives) continue;
+            var locals = method.Body.DescendantNodes().OfType<LocalDeclarationStatementSyntax>()
+                .Where(l => l.Declaration.Type.ToString() == "object" && l.Declaration.Variables.Count == 1).ToArray();
+            if (locals.Length < 2) continue;
+            var uses = method.Body.DescendantNodes().OfType<IdentifierNameSyntax>().ToLookup(x => x.Identifier.Text);
+            foreach (var local in locals)
+            {
+                var variable = local.Declaration.Variables[0];
+                if (variable.Initializer?.Value is not BinaryExpressionSyntax sub || !sub.IsKind(SyntaxKind.SubtractExpression) ||
+                    sub.Left is not IdentifierNameSyntax left || sub.Right is not LiteralExpressionSyntax { Token.Value: int offset } ||
+                    offset <= 0 || offset % 4 != 0 || local.Parent is not BlockSyntax block ||
+                    local.Modifiers.Count > 0 || edits.Any(e => e.Span.OverlapsWith(local.Span))) continue;
+                var bases = locals.Where(l => l.Declaration.Variables[0].Identifier.Text == left.Identifier.Text &&
+                    l.Span.End < local.SpanStart && l.Parent is BlockSyntax scope && scope.Span.Contains(local.Span)).ToList();
+                if (bases.Count != 1) continue;
+                var references = uses[variable.Identifier.Text].ToArray();
+                if (references.Length == 0)
+                    edits.Add(new(local.Span, ""));
+                else if (references[0].Parent is ArgumentSyntax arg && arg.RefKindKeyword.IsKind(SyntaxKind.OutKeyword) &&
+                    arg.Parent?.Parent is InvocationExpressionSyntax call &&
+                    block.Statements.ElementAtOrDefault(block.Statements.IndexOf(local)+1) is StatementSyntax next &&
+                    (next is ExpressionStatementSyntax { Expression: InvocationExpressionSyntax action } && action == call ||
+                     next is LocalDeclarationStatementSyntax decl && decl.Declaration.Variables.FirstOrDefault()?.Initializer?.Value == call))
+                    edits.Add(new(variable.Initializer.Span, ""));
+            }
         }
     }
 }
