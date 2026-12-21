@@ -13,6 +13,12 @@ Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
 try { Console.Title = "Ashura APK 转 Unity · 离线版"; } catch { }
 
+if (args.Length > 0 && args[0] == "--runtime-sources")
+{
+    if (args.Length != 3 || !Directory.Exists(args[1]) || Directory.Exists(args[2]) || File.Exists(args[2])) return 2;
+    return ManagedRuntime.Restore(Path.GetFullPath(args[1]), Path.GetFullPath(args[2]), Console.WriteLine) > 0 ? 0 : 1;
+}
+
 if (args.Length > 0 && args[0].Equals("--motion-project", StringComparison.OrdinalIgnoreCase))
     return MotionProject.Create(args);
 
@@ -198,6 +204,7 @@ static void PrintUsage()
     Console.WriteLine("  2) 命令行: Ashura.exe <安装包路径> [--out <输出目录>] [--zip] [--strip-sdks] [--no-pause] [--no-open]");
     Console.WriteLine();
     Console.WriteLine("  --gui              打开桌面转换界面");
+    Console.WriteLine("  --runtime-sources <Scripts> <new-directory>  Export matched managed libraries");
     Console.WriteLine("  --motion-project <工程> <新目录> [角色.prefab]  单独检查动画、状态机和角色骨架");
     Console.WriteLine("  --audit-code <C# 目录>   输出方法体统计和未解析标记位置（JSON）");
     Console.WriteLine("选项:");
@@ -308,6 +315,12 @@ static ConversionResult ConvertSingleTarget(
 
         int repaired = RecoveredSyntax.Repair(Path.Combine(projectRoot, "Assets", "Scripts"));
         if (repaired != 0) Console.WriteLine($"    [C#] 修正 {repaired} 个文件中的声明或委托语法。");
+        string scriptsRoot = Path.Combine(projectRoot, "Assets", "Scripts");
+        if (keepSdks) ManagedRuntime.Restore(scriptsRoot, scriptsRoot, Console.WriteLine);
+        int bodies = RecoveredSyntax.RepairBodies(scriptsRoot);
+        if (bodies > 0) Console.WriteLine($"    [C#] Recovered List.Add or parameter captures in {bodies} files.");
+        int split = RegisterReuse.Repair(scriptsRoot);
+        if (split > 0) Console.WriteLine($"    [C#] Split reused scalar registers in {split} files.");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;

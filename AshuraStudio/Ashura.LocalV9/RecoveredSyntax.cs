@@ -133,10 +133,62 @@ internal static class RecoveredSyntax
         return !root.ContainsDiagnostics && CSharpSyntaxTree.ParseText(result).GetDiagnostics()
             .Any(d => d.Severity == DiagnosticSeverity.Error) ? source : result;
     }
+    // Run after library fingerprinting. Preserve both the original predicates and unresolved call markers.
+    internal static int RepairBodies(string scripts)
+    {
+        if (!Directory.Exists(scripts)) return 0;
+        int changed = 0;
+        foreach (var path in Directory.EnumerateFiles(scripts, "*.cs", SearchOption.AllDirectories))
+        {
+            string source = File.ReadAllText(path);
+            string result = RewriteBody(source);
+            if (result == source) continue;
+            File.WriteAllText(path, result);
+            changed++;
+        }
+        return changed;
+    }
+
+    internal static string RewriteBody(string source)
+    {
+        bool adds = source.Contains("._version = ") && source.Contains("._items;");
+        bool captures = source.Contains("= delegate") && source.Contains("global::");
+        if (!adds && !captures) return source;
+        var root = CSharpSyntaxTree.ParseText(source).GetRoot();
+        if (root.ContainsDiagnostics) return source;
+        var edits = new List<TextChange>();
+        if (adds) RestoreAdds(root, edits, split: true);
+        if (captures)
+        foreach (var method in root.DescendantNodes().OfType<MethodDeclarationSyntax>())
+        {
+            if (method.Body is not { } body || body.ContainsDirectives || !body.DescendantNodes().OfType<AnonymousMethodExpressionSyntax>().Any()) continue;
+            foreach (var local in body.Statements.OfType<LocalDeclarationStatementSyntax>())
+            {
+                if (local.Declaration.Variables.Count != 1 || local.Modifiers.Count != 0 ||
+                    local.UsingKeyword.RawKind != 0 || edits.Any(e => e.Span.OverlapsWith(local.Span)) ||
+                    local.DescendantTrivia().Any(t => t.IsKind(SyntaxKind.MultiLineCommentTrivia))) continue;
+                var v = local.Declaration.Variables[0];
+                if (v.Initializer?.Value is not IdentifierNameSyntax id || id.Identifier.Text != v.Identifier.Text ||
+                    !method.ParameterList.Parameters.Any(p => p.Identifier.Text == v.Identifier.Text && p.Modifiers.Count == 0 &&
+                        SyntaxFactory.AreEquivalent(p.Type, local.Declaration.Type))) continue;
+                // Illegal "T arg = arg;" from a captured parameter. Refuse writes or aliases.
+                var uses = body.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => n.Identifier.Text == v.Identifier.Text).ToArray();
+                if (!uses.Any(n => n.Ancestors().OfType<AnonymousMethodExpressionSyntax>().Any()) ||
+                    uses.Any(n => n.Parent is PrefixUnaryExpressionSyntax or PostfixUnaryExpressionSyntax ||
+                        n.Parent is ArgumentSyntax a && a.RefKindKeyword.RawKind != 0 ||
+                        n.Ancestors().OfType<AssignmentExpressionSyntax>().Any(a => a.Left.Span.Contains(n.Span)))) continue;
+                edits.Add(new(local.Span, ""));
+            }
+        }
+        if (edits.Count == 0) return source;
+        string result = root.GetText().WithChanges(edits).ToString();
+        return CSharpSyntaxTree.ParseText(result).GetRoot().ContainsDiagnostics ? source : result;
+    }
+
     // Recover the two equivalent arms of List<T>.Add emitted by IL2CPP.
     // Require identical appended expressions and matching tails. Skip split struct
     // writes, branches with additional effects and temporaries used after the if.
-    private static void RestoreAdds(SyntaxNode root, List<TextChange> edits)
+    private static void RestoreAdds(SyntaxNode root, List<TextChange> edits, bool split = false)
     {
         foreach (var branch in root.DescendantNodes().OfType<IfStatementSyntax>())
         {
@@ -146,6 +198,15 @@ internal static class RecoveredSyntax
                 fast.Statements.Count < 4 || branch.ContainsDirectives || branch.ContainsDiagnostics) continue;
             var statements = parent.Statements;
             int i = statements.IndexOf(branch);
+            // An unrelated register spill sometimes separates the version write and test.
+            LocalDeclarationStatementSyntax? spill = null;
+            if (split && i > 3 && statements[i-1] is LocalDeclarationStatementSyntax temp &&
+                temp.Declaration.Type.ToString() == "global::System.IntPtr" && temp.Declaration.Variables.Count == 1 &&
+                temp.Declaration.Variables[0].Initializer?.Value.ToString() == "default(global::System.IntPtr)")
+            {
+                spill = temp;
+                i--;
+            }
             if (i < 3 || statements[i-3] is not LocalDeclarationStatementSyntax array ||
                 array.Declaration.Variables.Count != 1 || array.Declaration.Type is not ArrayTypeSyntax ||
                 array.Declaration.Variables[0].Initializer?.Value is not MemberAccessExpressionSyntax items ||
@@ -169,7 +230,7 @@ internal static class RecoveredSyntax
                 dest = reload.Declaration.Variables[0].Identifier.Text;
                 j++;
             }
-            if (fast.Statements.Count != j + 1 + slow.Statements.Count ||
+            if (fast.Statements.Count < j + 2 ||
                 fast.Statements[j] is not LocalDeclarationStatementSyntax count || count.Declaration.Variables.Count != 1 ||
                 count.Declaration.Variables[0].Initializer?.Value.ToString() != target + ".Count" ||
                 fast.Statements[j+1] is not ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax write } ||
@@ -179,13 +240,29 @@ internal static class RecoveredSyntax
                 !SyntaxFactory.AreEquivalent(write.Right, add.ArgumentList.Arguments[0].Expression)) continue;
             string index = "[" + count.Declaration.Variables[0].Identifier.Text + "]";
             if (write.Left.ToString() != dest + index && write.Left.ToString() != target + index) continue;
-            if (!fast.Statements.Skip(j+2).Select(s => s.ToString()).SequenceEqual(slow.Statements.Skip(1).Select(s => s.ToString()))) continue;
+            bool commonTail = fast.Statements.Skip(j+2).Select(s => s.ToString()).SequenceEqual(slow.Statements.Skip(1).Select(s => s.ToString()));
+            if (!split && !commonTail) continue;
+            if (split && !commonTail)
+            {
+                // Preserve the branch predicate before Add changes the count and capacity.
+                // Only allow the observed extra register reset, never move arbitrary effects.
+                if (fast.Statements.Count != j + 2 || slow.Statements.Count != 2 ||
+                    slow.Statements[1] is not ExpressionStatementSyntax { Expression: AssignmentExpressionSyntax reset } ||
+                    reset.Left is not IdentifierNameSyntax reg || !reset.IsKind(SyntaxKind.SimpleAssignmentExpression) ||
+                    reset.Right.ToString() != "(global::System.IntPtr)0" ||
+                    !branch.Ancestors().OfType<BlockSyntax>().Any(b => b.Statements.OfType<LocalDeclarationStatementSyntax>()
+                        .Any(l => l.Span.End < branch.SpanStart && l.Declaration.Type.ToString() == "global::System.IntPtr" &&
+                            l.Declaration.Variables.Any(vr => vr.Identifier.Text == reg.Identifier.Text)))) continue;
+            }
             var span = TextSpan.FromBounds(array.SpanStart, branch.Span.End);
             if (edits.Any(e => span.OverlapsWith(e.Span)) ||
                 root.DescendantTrivia(span).Any(t => !t.IsKind(SyntaxKind.WhitespaceTrivia) && !t.IsKind(SyntaxKind.EndOfLineTrivia))) continue;
             if (parent.DescendantNodes().OfType<IdentifierNameSyntax>().Any(id =>
                 id.SpanStart >= slow.SpanStart && (id.Identifier.Text == storage || id.Identifier.Text == v))) continue;
-            edits.Add(new(span, slow.Statements.Count == 1 ? add + ";" : slow.ToString()));
+            string prefix = spill == null ? "" : spill + Environment.NewLine;
+            string replacement = commonTail ? (slow.Statements.Count == 1 ? add + ";" : slow.ToString()) :
+                $"if ({target}.Count < {target}.Capacity) {{ {add}; }} else {slow}";
+            edits.Add(new(span, prefix + replacement));
         }
     }
     // An IL2CPP struct copy may be printed as writes to Unity's private fields.

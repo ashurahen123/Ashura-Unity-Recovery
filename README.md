@@ -27,6 +27,14 @@
 
 ---
 
+## 9.6.0 方法体与第三方运行库
+
+- 默认保留 SDK 的转换对 UniRx 和 Google.Protobuf 按相对路径和规范化内容计算 SHA-256。仅已验证的整组指纹启用兼容源码。兼容版本不代表原应用使用的确切版本。
+- 来源为 [UniRx 7.1.0](https://github.com/neuecc/UniRx/tree/66205df49631860dd8f7c3314cb518b54c944d30/Assets/Plugins/UniRx/Scripts) 和 [Google.Protobuf 3.12.4](https://github.com/protocolbuffers/protobuf/tree/v3.12.4/csharp/src/Google.Protobuf)。源码归档附带许可证，导出时写入各库 Runtime/LICENSE.txt。保留程序集定义和文件名唯一对应的脚本 GUID。合并文件及同名脚本无法保证原 GUID 一致。
+- 可单独执行 `Ashura.exe --runtime-sources <Assets/Scripts目录> <新目录>`。该命令仅导出匹配的库，不改输入。退出码 0 表示至少一个库匹配，1 表示没有匹配，2 表示参数无效。使用 UniRx 的独立工程需要 UnityEngine.UI。
+- 修复带额外寄存器清零操作的 List.Add 分支和部分只读闭包形参。对最多 256 个脚本的小型程序集，使用 Roslyn 核对字段类型后拆分重用的浮点局部变量，跳过无法排除外部读取的复制链。
+- 在 Unity 2022.3.62f3c1 独立工程中验证了事件订阅、Protobuf 往返、列表扩容与闭包读取，DelaunayER 通过编译。未验证整款游戏的运行或行为一致性。
+
 ## 9.5.0 大型工程与角色动画验证
 
 - 恢复部分 AnimatorStateInfo 的完整值传递，避免状态回调读取私有字段或递归调用自身。修正同一文件内可确认的自动属性初始化，移除未使用或立即被 out 赋值覆盖的无效临时地址计算。
