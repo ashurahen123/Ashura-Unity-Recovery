@@ -1693,6 +1693,17 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
                         else
                         {
                             var load = Add(address, OpCode.Move, ConvertOperand(instruction, 0), source);
+                            if (instruction.Mnemonic is Arm64Mnemonic.LDRSW or Arm64Mnemonic.LDURSW)
+                                load.MemoryBytes = 4;
+                            if (instruction.Mnemonic is Arm64Mnemonic.LDRB or Arm64Mnemonic.LDURB)
+                                load.MemoryBytes = 1;
+                            if (instruction.Mnemonic is Arm64Mnemonic.LDR or Arm64Mnemonic.LDUR)
+                                load.MemoryBytes = instruction.Op0Reg switch
+                                {
+                                    >= Arm64Register.W0 and <= Arm64Register.W31 or >= Arm64Register.S0 and <= Arm64Register.S31 => 4,
+                                    >= Arm64Register.X0 and <= Arm64Register.X30 or >= Arm64Register.D0 and <= Arm64Register.D31 => 8,
+                                    _ => 0
+                                };
                             if (instruction.Op0Reg is >= Arm64Register.D0 and <= Arm64Register.D31)
                                 load.NativeOperandBits = 64;
                         }
@@ -1747,6 +1758,15 @@ public partial class NewArmV8InstructionSet : Cpp2IlInstructionSet
                     else
                     {
                         var store = Add(address, OpCode.Move, MemOperand(), ConvertOperand(instruction, 0));
+                        if (instruction.Mnemonic is Arm64Mnemonic.STRB or Arm64Mnemonic.STURB)
+                            store.MemoryBytes = 1;
+                        if (instruction.Mnemonic is Arm64Mnemonic.STR or Arm64Mnemonic.STUR)
+                            store.MemoryBytes = instruction.Op0Reg switch
+                            {
+                                >= Arm64Register.W0 and <= Arm64Register.W31 or >= Arm64Register.S0 and <= Arm64Register.S31 => 4,
+                                >= Arm64Register.X0 and <= Arm64Register.X30 or >= Arm64Register.D0 and <= Arm64Register.D31 => 8,
+                                _ => 0
+                            };
                         if (instruction.Op0Reg is >= Arm64Register.D0 and <= Arm64Register.D31)
                             store.NativeOperandBits = 64;
                     }

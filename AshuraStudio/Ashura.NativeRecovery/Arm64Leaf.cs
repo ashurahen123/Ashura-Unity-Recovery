@@ -24,6 +24,8 @@ public static class Arm64Leaf
     {
         if (returnType == "bool")
             return Arm64BooleanField.LiftBody(code, arguments, instanceFields);
+        if (returnType == "float" && instanceFields != null && image != null)
+            return Arm64InstanceFloat.Lift(code, arguments, address, instanceFields, image);
         if (returnType is "float" or "double")
             return Arm64FloatingPoint.LiftBody(code, returnType, arguments);
         var usedNames = arguments.Select(name => name.TrimStart('@')).ToHashSet(StringComparer.Ordinal);
@@ -179,7 +181,7 @@ public static class Arm64Leaf
                     int width = (word >> 30) == 3 ? 8 : 4;
                     int displacement = (int)((word >> 10) & 4095) * width;
                     if (rn == 31 || values[rn] != "this" || !instanceFields.TryGetValue(displacement, out var field) ||
-                        field.Type == "bool" || (field.Type is "long" or "ulong" ? 8 : 4) != width)
+                        field.Type is "bool" or "float" || (field.Type is "long" or "ulong" ? 8 : 4) != width)
                         throw new NotSupportedException("Memory access does not identify a scalar field on this receiver.");
                     if ((word & (1u << 22)) == 0)
                     {

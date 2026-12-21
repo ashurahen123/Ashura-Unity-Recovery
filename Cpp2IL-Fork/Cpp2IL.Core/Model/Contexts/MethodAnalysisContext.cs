@@ -344,6 +344,8 @@ public class MethodAnalysisContext : HasGenericParameters, IMethodInfoProvider, 
     protected MethodAnalysisContext(ApplicationAnalysisContext context) : base(0, context)
     { }
 
+    internal static event System.Action<MethodAnalysisContext>? JobCalls;
+
     [MemberNotNull(nameof(ConvertedIsil))]
     public void Analyze()
     {
@@ -466,6 +468,8 @@ public class MethodAnalysisContext : HasGenericParameters, IMethodInfoProvider, 
         // furat si facut intreg), si inainte de propagarea de mai jos, ca sa ajunga la locul in care sunt
         // folosite - iar FloatLiteralRecovery, si mai tarziu, sa le poata citi ca float dupa tipul acelui loc.
         ConstantDataRecovery.Run(this);
+        JobCalls?.Invoke(this);
+        NativeBufferRecovery.Run(this);
 
         // Copy/constant propagation belongs in SSA, where one definition dominates all uses and phis
         // make joins explicit, so forwarding a value is an unconditional global substitution.

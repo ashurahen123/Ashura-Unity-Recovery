@@ -279,7 +279,8 @@ static ConversionResult ConvertSingleTarget(
         logger.ResetCounters();
 
         logger.Step("2/5", "加载 Unity 资源与 IL2CPP 脚本还原...");
-        var gameData = handler.Load(assetPaths, LocalFileSystem.Instance);
+        var jobs = new Cpp2IL.Core.Analysis.JobReceiverEvidence();
+        var gameData = jobs.Capture(() => handler.Load(assetPaths, LocalFileSystem.Instance));
 
         if (gameData.GameBundle.FetchAssetCollections().FirstOrDefault() == null
             && gameData.AssemblyManager.GetAssemblies().FirstOrDefault() == null)
@@ -338,6 +339,10 @@ static ConversionResult ConvertSingleTarget(
         if (eventCount > 0) Console.WriteLine($"    [C#] Recovered {eventCount} instance event pairs.");
         int unityFields = UnityFieldAccess.Repair(scriptsRoot);
         if (unityFields > 0) Console.WriteLine($"    [C#] Restored public Unity properties in {unityFields} files.");
+        int lanes = NativeComponents.Repair(scriptsRoot);
+        if (lanes>0) Console.WriteLine($"    [C#] Restored {lanes} first vector components.");
+        int receivers = JobReceivers.Repair(scriptsRoot,jobs);
+        if (receivers>0) Console.WriteLine($"    [C#] Restored {receivers} verified job receivers.");
         int libraryBodies = LibraryBodies.Repair(scriptsRoot);
         if (libraryBodies > 0) Console.WriteLine($"    [C#] Reconstructed {libraryBodies} library bodies from matched data flow.");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));

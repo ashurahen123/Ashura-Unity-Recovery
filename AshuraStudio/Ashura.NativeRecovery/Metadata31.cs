@@ -116,7 +116,7 @@ public static class Metadata31
                         (Int(t + 28) & 0x18) == 0x10)) continue;
                     if ((token >> 24) != 6 || (token & 0xffffff) == 0 ||
                         Int(m + 20) != -1 || arity > 8 || !scalars.TryGetValue(returnIndex, out string? scalarType)) continue;
-                    if (instance && scalarType is ("float" or "double")) continue;
+                    if (instance && scalarType == "double") continue;
                     if (scalarType == "bool" && (!instance || arity != 0)) continue;
                     if (!Rows(Int(m + 16), arity, parameters, 12).All(a => Int(a + 8) == returnIndex)) continue;
                     var key = new ScalarMethodKey(assembly, type, method, scalarType, arity);

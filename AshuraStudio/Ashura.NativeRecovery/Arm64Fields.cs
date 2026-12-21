@@ -46,7 +46,7 @@ public sealed partial class Arm64Image
                 if (p < 0) continue;
                 uint bits = U32(p + 8);
                 if ((bits & 0x7f000050) != 0) continue; // Static, literal, modified, by-ref or pinned.
-                string? type = ((bits >> 16) & 255) switch { 2 => "bool", 8 => "int", 9 => "uint", 10 => "long", 11 => "ulong", _ => null };
+                string? type = ((bits >> 16) & 255) switch { 2 => "bool", 8 => "int", 9 => "uint", 10 => "long", 11 => "ulong", 12 => "float", _ => null };
                 int offset = unchecked((int)U32(start + 4 * i));
                 const string backingSuffix = ">k__BackingField";
                 bool autoProperty = type == "bool" && name.StartsWith("<", StringComparison.Ordinal) && name.EndsWith(backingSuffix, StringComparison.Ordinal);

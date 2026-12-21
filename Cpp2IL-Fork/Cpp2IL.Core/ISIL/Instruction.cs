@@ -62,6 +62,9 @@ public class Instruction : IOperand
     // Bytes transferred by a single unsplit load/store in an ARM64 register pair.
     public byte PairTransferBytes;
 
+    // Width of an ordinary non-paired ARM64 load/store, independent of inferred types.
+    public byte MemoryBytes;
+
     /// <summary>
     /// AAPCS64 间接结构体返回值（&gt;16 字节非 HFA 结构体，如 <c>List&lt;T&gt;.Enumerator</c>）在调用前通过 <c>X8</c>
     /// 传入的栈槽局部。必须在首轮死代码消除前捕获，否则无直接读者的 <c>Move X8, &amp;stackSlot</c> 会被误删。
