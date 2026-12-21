@@ -71,7 +71,9 @@ public sealed class SafeAssemblyPublicizingProcessor : IAssetProcessor
 
 				foreach (MethodDefinition method in type.Methods)
 				{
-					if (method.IsStaticConstructor())
+					// C# overrides must keep the access of the virtual slot, including
+					// framework methods supplied by Unity rather than exported here.
+					if (method.IsStaticConstructor() || (method.IsVirtual && (method.IsFamily || method.IsFamilyOrAssembly)))
 					{
 						continue;
 					}
@@ -141,7 +143,10 @@ public sealed class SafeAssemblyPublicizingProcessor : IAssetProcessor
 		{
 			type.IsNestedPublic = true;
 		}
-		else if (type.FullName is not ("<PrivateImplementationDetails>" or "_PrivateImplementationDetails_"))
+		else if (type.FullName is not ("<PrivateImplementationDetails>" or "_PrivateImplementationDetails_"
+			or "Microsoft.CodeAnalysis.EmbeddedAttribute" or "System.Runtime.CompilerServices.NullableAttribute"
+			or "System.Runtime.CompilerServices.NullableContextAttribute" or "System.Runtime.CompilerServices.IsReadOnlyAttribute"
+			or "System.Runtime.CompilerServices.IsByRefLikeAttribute" or "System.Runtime.CompilerServices.RefSafetyRulesAttribute"))
 		{
 			// Each assembly owns its compiler data. Exposing it to other assemblies
 			// introduces ambiguous names for otherwise unrelated field initializers.

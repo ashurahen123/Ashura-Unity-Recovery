@@ -46,14 +46,37 @@ internal static class EditorLibraryPackages
         foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {
             // Exported serialized assets are Unity YAML. GUID-based assembly references also occur in JSON.
+            // Unity metadata, generated code and media do not store serialized
+            // YAML object references. Avoid opening thousands of these on large exports.
+            if (Path.GetExtension(file).ToLowerInvariant() is ".meta" or ".cs" or ".png" or ".jpg"
+                or ".wav" or ".ogg" or ".bundle" or ".dll" or ".mp4") continue;
             using var stream = File.OpenRead(file);
             var prefix = new byte[5];
             bool yaml = stream.Read(prefix) == prefix.Length && prefix.AsSpan().SequenceEqual("%YAML"u8);
             if (!yaml && Path.GetExtension(file) is not (".asmdef" or ".asmref")) continue;
             stream.Position = 0;
             using var reader = new StreamReader(stream);
-            foreach (Match m in guidPattern.Matches(reader.ReadToEnd()))
-                if (owners.TryGetValue(m.Groups[1].Value, out var lib)) referenced.Add(lib);
+            // Scene and mesh files may exceed 100 MB. Unity writes each GUID
+            // on one line. Bound memory even for very long vertex data lines.
+            char[] block = System.Buffers.ArrayPool<char>.Shared.Rent(65536);
+            try
+            {
+                int tail = 0, count;
+                while ((count = reader.ReadBlock(block, tail, block.Length - tail)) != 0)
+                {
+                    int size = count + tail;
+                    var span = block.AsSpan(0, size);
+                    if (span.Contains("guid:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        foreach (Match m in guidPattern.Matches(new string(span)))
+                            if (owners.TryGetValue(m.Groups[1].Value, out var lib)) referenced.Add(lib);
+                    }
+                    if (referenced.Count == candidates.Length) return;
+                    tail = Math.Min(128, size);
+                    span[^tail..].CopyTo(block);
+                }
+            }
+            finally { System.Buffers.ArrayPool<char>.Shared.Return(block); }
         }
         var restored = candidates.Where(lib => !referenced.Contains(lib)).ToArray();
         if (restored.Length == 0) return;

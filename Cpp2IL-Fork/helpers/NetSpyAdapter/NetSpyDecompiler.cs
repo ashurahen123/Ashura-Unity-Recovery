@@ -45,6 +45,7 @@ namespace NetSpyAdapter
                         try
                         {
                             ModuleDefMD refMod = ModuleDefMD.Load(refBytes, context);
+                            refMod.EnableTypeDefFindCache = true;
                             if (refMod.Assembly != null)
                             {
                                 resolver.AddToCache(refMod.Assembly);
@@ -62,6 +63,9 @@ namespace NetSpyAdapter
                 : ModuleDefMD.Load(assemblyBytes, context);
             try
             {
+                // Type names remain stable during export. Avoid scanning every nested
+                // type for each reference emitted in a large gameplay assembly.
+                module.EnableTypeDefFindCache = true;
                 DecompilerSettings settings = new DecompilerSettings();
                 // Cross-assembly ambiguity is not something FullyQualifyAmbiguousTypeNames catches: with
                 // `using UnityEngine;` in scope, a bare `Object` is ambiguous against UnityEngine.Object,

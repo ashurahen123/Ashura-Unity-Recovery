@@ -490,6 +490,14 @@ namespace NetSpyAdapter.Transforms
                 if (string.IsNullOrEmpty(nested.Name))
                     continue;
 
+                // Generic arity is part of a C# type identity. IAdapter and
+                // IAdapter<T> can be siblings and must not redirect each other.
+                if (nested.TypeParameters.Count != 0 && !typeDeclaration.Members.Any(m =>
+                    (m is MethodDeclaration || m is PropertyDeclaration) && m.Name == nested.Name))
+                {
+                    usedNames.Add(nested.Name + "`" + nested.TypeParameters.Count);
+                    continue;
+                }
                 if (!usedNames.Contains(nested.Name))
                 {
                     usedNames.Add(nested.Name);

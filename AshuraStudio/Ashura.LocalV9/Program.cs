@@ -13,6 +13,9 @@ Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
 try { Console.Title = "Ashura APK 转 Unity · 离线版"; } catch { }
 
+if (args.Length > 0 && args[0].Equals("--motion-project", StringComparison.OrdinalIgnoreCase))
+    return MotionProject.Create(args);
+
 if (args.Length > 0 && args[0].Equals("--audit-code", StringComparison.OrdinalIgnoreCase))
 {
     if (args.Length != 2 || !Directory.Exists(args[1]))
@@ -195,6 +198,7 @@ static void PrintUsage()
     Console.WriteLine("  2) 命令行: Ashura.exe <安装包路径> [--out <输出目录>] [--zip] [--strip-sdks] [--no-pause] [--no-open]");
     Console.WriteLine();
     Console.WriteLine("  --gui              打开桌面转换界面");
+    Console.WriteLine("  --motion-project <工程> <新目录> [角色.prefab]  单独检查动画、状态机和角色骨架");
     Console.WriteLine("  --audit-code <C# 目录>   输出方法体统计和未解析标记位置（JSON）");
     Console.WriteLine("选项:");
     Console.WriteLine("  --out, -o <目录>   单包指定工程路径；多包指定各工程共用的父目录");
@@ -293,15 +297,17 @@ static ConversionResult ConvertSingleTarget(
         logger.Step("5/5", "执行离线纯净清洗与双管线（URP + Built-in）HLSL Shader 重构...");
         AndroidPackageSet.RestoreStreaming(androidData, projectRoot, msg => logger.Step("5/5", msg));
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
-        bool matchesBurst = false;
+        BurstUnsafeLibrary.Package[] verified = [];
         NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); },
-            metadata => matchesBurst = keepSdks && BurstUnsafeLibrary.MatchesPackage(metadata));
-        if (matchesBurst) BurstUnsafeLibrary.Restore(projectRoot, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
+            metadata => { if (keepSdks) verified = BurstUnsafeLibrary.Identify(metadata); });
+        foreach (var library in verified) BurstUnsafeLibrary.Restore(projectRoot, library, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
         if (keepSdks)
             EditorLibraryPackages.Restore(projectRoot, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
         var summary = OfflineUnityProjectSanitizer.Sanitize(projectRoot, msg => { Console.WriteLine($"    {msg}"); logger.EmitTelemetry(msg); }, !keepSdks);
 
 
+        int repaired = RecoveredSyntax.Repair(Path.Combine(projectRoot, "Assets", "Scripts"));
+        if (repaired != 0) Console.WriteLine($"    [C#] 修正 {repaired} 个文件中的声明或委托语法。");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;
@@ -533,8 +539,8 @@ sealed class LocalConsoleLogger : AssetRipper.Import.Logging.ILogger
             }
             else if (msg.StartsWith("[RoslynSafeFix]", StringComparison.OrdinalIgnoreCase))
             {
-                Console.WriteLine("    [脚本] 已完成脚本编译修正");
-                Telemetry?.Invoke("[脚本] 已完成脚本编译修正");
+                Console.WriteLine($"    [脚本] {msg}");
+                Telemetry?.Invoke($"[脚本] {msg}");
             }
             else if (msg.StartsWith("Finished exporting assets", StringComparison.OrdinalIgnoreCase))
             {
