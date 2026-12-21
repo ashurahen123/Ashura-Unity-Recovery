@@ -14,12 +14,16 @@ internal static class ManagedRuntime
         new("DOTween", "1.1.595", ["05c7f6392c5de77b46bdaebf60591f4ab0878f94dd75e9209554cee1e8d36376"]),
         new("DOTween46", "1.1.595", ["716d14544fb5d35227c6607132cd9ba71e35cc242730004561f50ce94612cee1"]),
         new("QRCoder", "1.4.3", ["b708096b005eec2e8e373eb4d8fc6beab0521b78064db9d6ea4aebf26ea03809",
-            "e3b603efb409415018c564b04b67cdd3800651c2fea0bf535249cc7b582431d0"]),
+            "e3b603efb409415018c564b04b67cdd3800651c2fea0bf535249cc7b582431d0",
+            "16595e5565c2ac99675601d34bcd0821d7d6d51a7c9c61f14a12f5fe074e61cf",
+            "8bed7fb1bb64572772d9d6cbc666b0d97e7f5b23bc0a6d1627816f3769527252"]),
         new("UniTask.Addressables", "2.5.10", ["e0b78c1df6945d6b9b83d66ea5f6b9ab219bd4ca8d1619d852a9cd133b5e2422"]),
         new("UnityDebugSheet", "1.5.4", ["34a243e19b6b0fe442a5a9b9fe88f9d825ea38f7820ef5a4fe46858d7fb5a857",
             "87d76c4d52af25d0f6d6508f1828376b81fb7e02b7dacec78cf9306aa3fda268"]),
         new("Zenject", "9.2.0", ["87e15de7139c567d173cb3098cdc322c19b4571c7cde616ee85f7318a3c443d3",
-            "a26aca0d92a6048ca93bf61f07d085a0634aaf280cd0450c7d9ff5b5854ce496"]),
+            "a26aca0d92a6048ca93bf61f07d085a0634aaf280cd0450c7d9ff5b5854ce496",
+            "0d0f3b1d1d7fcd70b34a7aba3622eca215ca9cf0bdeb578773bab937e7071411",
+            "efdd2ef9ec46bf8f2ee9096d40f5f15f727ef39a75a7366f30551efa1f24852c"]),
         new("UniTask", "2.5.10", ["606382be3673c6c3714937a2271f1e33cc7dfa7715c853f6b352a12df5dca690"]),
         new("UniRx", "7.1.0", [
             "9593615bbfa2e7d1ab2758abf1a0667de1e0f0c0d070adbcb2f111390a5c1b81",
@@ -28,7 +32,9 @@ internal static class ManagedRuntime
             "2ea258705ac3ed2779c9c7da03b967a529291085cecc355454022bbd0dff753a",
             "ef505e54dd075e70e130127ec0a1ec3ae3971d4ff108dd828e423a359ff8c015",
             "0a077a1dcb3e413cb12272887123a7ced9c2f488b4d609e27e799db536a52ca9",
-            "fd6ac05fcc726bb9aae72cea44302b59525b3d92237def08c7fd3998183cc492"])
+            "fd6ac05fcc726bb9aae72cea44302b59525b3d92237def08c7fd3998183cc492",
+            "41c34a4221f29efb7197ee05e8eb5af91ca0bcb8e6b4d46a37456e05322f37e1",
+            "3cd582239c6fb1ef33df9cc0bd160f93431007dcb18d2a891eb5de33d2fe6243"])
     ];
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

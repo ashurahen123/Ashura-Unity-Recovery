@@ -33,6 +33,11 @@ public static class Metadata31
 
     public static Dictionary<ScalarMethodKey, ScalarMethod> IndexSignatures(byte[] data, HashSet<string>? assemblies,
         out string[] imageNames, out HashSet<(string Assembly, string Type, string Method)> overloaded, bool includeInstances)
+        => IndexSignatures(data, assemblies, out imageNames, out overloaded, includeInstances, null);
+
+    public static Dictionary<ScalarMethodKey, ScalarMethod> IndexSignatures(byte[] data, HashSet<string>? assemblies,
+        out string[] imageNames, out HashSet<(string Assembly, string Type, string Method)> overloaded,
+        bool includeInstances, NativeMemberIndex? members)
     {
         overloaded = [];
         int Int(int offset) => BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(offset));
@@ -88,16 +93,25 @@ public static class Metadata31
             if (assemblies != null && !assemblies.Contains(assembly)) continue;
             foreach (int t in Rows(Int(image + 8), Int(image + 12), types, 88))
             {
-                if (Int(t + 12) != -1 || Int(t + 24) != -1) continue; // Nested or generic type.
+                bool nested = Int(t + 12) != -1;
+                if (Int(t + 24) != -1 || (nested && (members == null || assembly != "Obi.dll"))) continue;
                 string ns = Name(t + 4), type = ns.Length == 0 ? Name(t) : ns + "." + Name(t);
                 InstanceLayout? layout = null;
                 var seen = new HashSet<string>(StringComparer.Ordinal);
                 foreach (int m in Rows(Int(t + 36), Short(t + 64), methods, 36))
                 {
                     string method = Name(m);
-                    if (!seen.Add(method)) overloaded.Add((assembly, type, method));
+                    if (!nested && !seen.Add(method)) overloaded.Add((assembly, type, method));
                     int token = Int(m + 24), returnIndex = Int(m + 8), arity = Short(m + 34);
                     bool instance = (Short(m + 28) & 16) == 0;
+                    if (instance && members != null && members.Accepts(assembly) &&
+                        (token >> 24) == 6 && (token & 0xffffff) != 0 && Int(m + 20) == -1)
+                    {
+                        layout ??= new InstanceLayout((t - types.Start) / 88, types.Count,
+                            Rows(Int(t + 32), Short(t + 68), fields, 12).Select(f => (Name(f), Int(f + 4))).ToArray());
+                        members.Add(assembly, type, method, arity, token & 0xffffff, layout, (Int(t + 80) & 1) != 0);
+                    }
+                    if (nested) continue;
                     if (instance && (!includeInstances || arity > 7 || (Int(t + 80) & 1) != 0 ||
                         (Int(t + 28) & 0x18) == 0x10)) continue;
                     if ((token >> 24) != 6 || (token & 0xffffff) == 0 ||

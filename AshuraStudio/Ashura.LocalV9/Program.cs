@@ -338,6 +338,8 @@ static ConversionResult ConvertSingleTarget(
         if (eventCount > 0) Console.WriteLine($"    [C#] Recovered {eventCount} instance event pairs.");
         int unityFields = UnityFieldAccess.Repair(scriptsRoot);
         if (unityFields > 0) Console.WriteLine($"    [C#] Restored public Unity properties in {unityFields} files.");
+        int libraryBodies = LibraryBodies.Repair(scriptsRoot);
+        if (libraryBodies > 0) Console.WriteLine($"    [C#] Reconstructed {libraryBodies} library bodies from matched data flow.");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;

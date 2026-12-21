@@ -27,15 +27,16 @@ internal static class NativeScriptRecovery
             var assemblies = directories.Select(path => Path.GetFileName(path) + ".dll").ToHashSet(StringComparer.Ordinal);
             var metadataBytes = Read(metadata);
             inspectMetadata?.Invoke(metadataBytes);
-            var methods = Metadata31.IndexSignatures(metadataBytes, assemblies, out var images, out _, includeInstances: true);
-            if (methods.Count == 0) return;
+            var members = new NativeMemberIndex();
+            var methods = Metadata31.IndexSignatures(metadataBytes, assemblies, out var images, out _, includeInstances: true, members: members);
+            if (methods.Count == 0 && !assemblies.Any(members.Accepts)) return;
             var image = new Arm64Image(Read(native));
             var calls = new Lazy<DirectCalls>(() => new DirectCalls(image, images, methods));
             int restored = 0;
             foreach (string directory in directories)
             {
                 string assembly = Path.GetFileName(directory) + ".dll";
-                if (!methods.Keys.Any(k => k.Assembly == assembly)) continue;
+                if (!members.Accepts(assembly) && !methods.Keys.Any(k => k.Assembly == assembly)) continue;
                 var references = ReferencedAssemblies(directory);
                 foreach (string file in Directory.EnumerateFiles(directory, "*.cs", SearchOption.AllDirectories))
                 {
@@ -43,9 +44,15 @@ internal static class NativeScriptRecovery
                     var syntax = tree.GetRoot();
                     if (syntax.ContainsDiagnostics) continue;
                     var changes = new List<TextChange>();
+                    int recovered = NativeBodyPatterns.Restore(image, members, assembly, syntax, changes);
+                    if (recovered > 0)
+                    {
+                        restored += recovered;
+                        log($"ARM64 {assembly}/{Path.GetFileName(file)}: {recovered} verified native bodies");
+                    }
                     foreach (var method in syntax.DescendantNodes().OfType<MethodDeclarationSyntax>())
                     {
-                        if (method.Body == null || method.Body.ContainsDirectives || method.TypeParameterList != null ||
+                        if (method.Body == null || changes.Any(e => e.Span.OverlapsWith(method.Body.Span)) || method.Body.ContainsDirectives || method.TypeParameterList != null ||
                             method.Modifiers.Any(SyntaxKind.AsyncKeyword) ||
                             method.Parent is not TypeDeclarationSyntax owner || owner.TypeParameterList != null ||
                             owner.Ancestors().OfType<TypeDeclarationSyntax>().Any()) continue;
