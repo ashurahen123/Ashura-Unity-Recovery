@@ -12,7 +12,7 @@
     <Product>Ashura APK 转 Unity</Product>
     <Company>Ashura</Company>
     <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-    <Version>9.10.0</Version>
+    <Version>9.11.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -349,6 +349,8 @@ static ConversionResult ConvertSingleTarget(
         if (receivers>0) Console.WriteLine($"    [C#] Restored {receivers} verified job receivers.");
         int libraryBodies = LibraryBodies.Repair(scriptsRoot);
         if (libraryBodies > 0) Console.WriteLine($"    [C#] Reconstructed {libraryBodies} library bodies from matched data flow.");
+        int inferred = NetSpyAdapter.RecoveredTypes.Repair(scriptsRoot);
+        if (inferred>0) Console.WriteLine($"    [C#] Rebound {inferred} expressions using recovered type constraints.");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;
