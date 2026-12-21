@@ -469,6 +469,7 @@ public class MethodAnalysisContext : HasGenericParameters, IMethodInfoProvider, 
         // folosite - iar FloatLiteralRecovery, si mai tarziu, sa le poata citi ca float dupa tipul acelui loc.
         ConstantDataRecovery.Run(this);
         JobCalls?.Invoke(this);
+        RectangularAccess.Run(this);
         NativeBufferRecovery.Run(this);
 
         // Copy/constant propagation belongs in SSA, where one definition dominates all uses and phis

@@ -1571,6 +1571,31 @@ public static class IlGenerator
                 instructions.Add(CilOpCodes.Nop);
                 break;
 
+            case OpCode.RectGet:
+            case OpCode.RectSet:
+            {
+                var array=(ArrayTypeAnalysisContext)instruction.Operands[1];
+                var element=array.ElementType.ToTypeSignature();
+                bool store=instruction.OpCode==OpCode.RectSet;
+                var parameters=Enumerable.Repeat<TypeSignature>(module.CorLibTypeFactory.Int32,array.Rank).ToList();
+                LoadOperand(instruction.Operands[2],method,locals,writeLine,array);
+                for(int i=0;i<array.Rank;i++)
+                {
+                    LoadOperand(instruction.Operands[3+i],method,locals,writeLine,context.AppContext.SystemTypes.SystemInt32Type);
+                    instructions.Add(CilOpCodes.Conv_I4);
+                }
+                if(store)
+                {
+                    parameters.Add(element);
+                    LoadOperand(instruction.Operands[3+array.Rank],method,locals,writeLine,array.ElementType);
+                }
+                var signature=MethodSignature.CreateInstance(store?module.CorLibTypeFactory.Void:element,parameters.ToArray());
+                var owner=array.ToTypeSignature().ToTypeDefOrRef();
+                instructions.Add(CilOpCodes.Call,owner.CreateMemberReference(store?"Set":"Get",signature));
+                if(!store) StoreToOperand(instruction.Operands[0],method,locals,writeLine);
+                break;
+            }
+
             case OpCode.Move:
                 if (instruction.Operands[0] is FieldReference field) // stfld takes instance before value so LoadOperand StoreToOperand doesn't work
                 {

@@ -141,6 +141,7 @@ public class Instruction : IOperand
         switch (OpCode)
         {
             case OpCode.Move:
+            case OpCode.RectGet:
             case OpCode.Phi:
             case OpCode.Add:
             case OpCode.Subtract:
@@ -221,7 +222,7 @@ public class Instruction : IOperand
                 or OpCode.And or OpCode.Or or OpCode.Xor
                 => [_operands[2], _operands[1]],
 
-            OpCode.Call => _operands.Skip(2).ToList(),
+            OpCode.RectGet or OpCode.RectSet or OpCode.Call => _operands.Skip(2).ToList(),
 
             // Unlike a direct call, operand 0 is the address being called and so is itself a source.
             OpCode.IndirectCall => _operands.Count > 2

@@ -53,6 +53,67 @@ internal static class NativeBufferRecovery
             }
             return Twice(a,b) ? b : Twice(b,a) ? a : null;
         }
+        // Prove a 32-bit index through integer arithmetic before lifting loads.
+        // This also unlocks dependent reads (indices[3*i+j] -> positions[index]).
+        bool ProveIndex(IOperand input,int depth=0)
+        {
+            if (depth>10) return false;
+            if (input is Immediate c) return c.Value>=int.MinValue && c.Value<=int.MaxValue;
+            if (input is not LocalVariable v) return false;
+            if (v.Type!=null) return v.Type.FullName=="System.Int32";
+            return Def(v) switch
+            {
+                {OpCode:OpCode.Move,Operands:[_,LocalVariable copy]} => ProveIndex(copy,depth+1),
+                {OpCode:OpCode.ShiftLeft,Operands:[_,LocalVariable x,Immediate {Value:>=0 and <32}]} => ProveIndex(x,depth+1),
+                {OpCode:OpCode.Add or OpCode.Subtract or OpCode.Multiply,NativeFloatBits:0,Operands:[_,var x,var y]}
+                    => ProveIndex(x,depth+1) && ProveIndex(y,depth+1),
+                _ => false
+            };
+        }
+        // Fold register constants and strength-reduced forms such as (i * 5) << 4.
+        // Stop at the element boundary: the index itself can be a compound expression.
+        long Constant(IOperand op) => op switch
+        {
+            Immediate n => n.Value,
+            LocalVariable r when Def(Source(r)) is {OpCode: OpCode.Move, Operands: [_,Immediate n]} => n.Value,
+            _ => 0
+        };
+        LocalVariable? Scaled(LocalVariable value,long factor,int depth=0)
+        {
+            if (factor<=0 || depth>8) return null;
+            if (factor==1 && ProveIndex(value))
+            {
+                value.Type??=method.AppContext.SystemTypes.SystemInt32Type;
+                return value;
+            }
+            var op=Def(Source(value));
+            if (op is {OpCode: OpCode.And, Operands: [_,LocalVariable masked,Immediate {Value:4294967295}]})
+                return Scaled(masked,factor,depth+1);
+            if (op is {OpCode: OpCode.ShiftLeft, Operands: [_,LocalVariable shifted,Immediate {Value:>=1 and <=10} shift]})
+            {
+                int scale=1<<(int)shift.Value;
+                return factor%scale==0 ? Scaled(shifted,factor/scale,depth+1) : null;
+            }
+            if (op is {OpCode: OpCode.Multiply, Operands: [_,var lhs,var rhs]})
+            {
+                if (Constant(rhs)==0) (lhs,rhs)=(rhs,lhs);
+                long scale=Constant(rhs);
+                if (scale>0 && factor%scale==0 && lhs is LocalVariable term)
+                    return Scaled(term,factor/scale,depth+1);
+            }
+            if (factor==3 && Triple(value) is { } triple && triple.Type?.FullName=="System.Int32") return triple;
+            if (op is {OpCode: OpCode.Add, Operands: [_,LocalVariable a,LocalVariable b]})
+            {
+                if (Def(Source(a))?.OpCode!=OpCode.ShiftLeft) (a,b)=(b,a);
+                if (Def(Source(a)) is {OpCode: OpCode.ShiftLeft,Operands:[_,LocalVariable x,Immediate {Value:>=1 and <=10} n]} &&
+                    Source(x)==Source(b))
+                {
+                    int scale=1+(1<<(int)n.Value);
+                    if (factor%scale==0) return Scaled(b,factor/scale,depth+1);
+                }
+            }
+            return null;
+        }
         int id=0;
         foreach (var block in cfg.Blocks)
         {
@@ -93,28 +154,20 @@ internal static class NativeBufferRecovery
                 else
                 {
                     if (offset>=stride || index is not LocalVariable lv) continue;
-                    if (scale!=stride)
-                    {
-                        switch(Def(Source(lv)))
-                        {
-                            case { OpCode: OpCode.ShiftLeft, Operands: [_,LocalVariable ix,Immediate { Value: >=0 and <=10 } sh] }:
-                                index=ix; scale<<=(int)sh.Value; break;
-                            case { OpCode: OpCode.Multiply, Operands: [_,LocalVariable ix,Immediate { Value: >0 and <=1024 } factor] }:
-                                index=ix; scale*=factor.Value; break;
-                            default: continue;
-                        }
-                    }
-                    if (scale==4 && stride==12 && index is LocalVariable product && Triple(product) is { } third)
-                    {
-                        index=third;
-                        scale=12;
-                    }
-                    if (scale!=stride || index is not LocalVariable ixLocal ||
-                        ixLocal.Type?.FullName!="System.Int32") continue;
+                    if (stride%scale!=0 || Scaled(lv,stride/scale) is not { } resolved) continue;
+                    index=resolved;
                 }
 
                 var member=scalar ? null : MetadataResolver.ResolveStructFieldAtUnboxedOffset(element,offset);
                 if (!scalar && member==null) continue;
+                // An exact offset can denote both an aggregate and its first component.
+                for(int depth=0;depth<8 && member is { } cur;depth++)
+                {
+                    var leaf=(cur.Path.LastOrDefault()??cur.Outer).FieldType;
+                    if(!leaf.IsValueType || leaf.IsEnumType || leaf.Namespace=="System" ||
+                        MetadataResolver.ResolveStructFieldAtUnboxedOffset(leaf,0) is not { } inner) break;
+                    member=(cur.Outer,[..cur.Path,inner.Outer,..inner.Path]);
+                }
                 var type=member is { } f ? (f.Path.LastOrDefault()??f.Outer).FieldType : element;
                 if (!small && type.FullName is not ("System.Single" or "System.Int32" or "System.UInt32")) continue;
                 var value=ins.Operands[store?1:0];

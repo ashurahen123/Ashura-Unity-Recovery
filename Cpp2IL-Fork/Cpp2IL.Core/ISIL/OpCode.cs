@@ -152,5 +152,7 @@ public enum OpCode
     FloatFloor,
     FloatCeiling,
     ArmFloatToSigned,
-    FloatSquareRoot
+    FloatSquareRoot,
+    RectGet,
+    RectSet
 }

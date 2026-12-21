@@ -339,6 +339,10 @@ static ConversionResult ConvertSingleTarget(
         if (eventCount > 0) Console.WriteLine($"    [C#] Recovered {eventCount} instance event pairs.");
         int unityFields = UnityFieldAccess.Repair(scriptsRoot);
         if (unityFields > 0) Console.WriteLine($"    [C#] Restored public Unity properties in {unityFields} files.");
+        int guards = RuntimeTypeGuards.Repair(scriptsRoot);
+        if (guards>0) Console.WriteLine($"    [C#] Restored {guards} class hierarchy checks.");
+        int forwarding = NativeForwarding.Repair(scriptsRoot);
+        if (forwarding>0) Console.WriteLine($"    [C#] Restored {forwarding} container forwarding expressions.");
         int lanes = NativeComponents.Repair(scriptsRoot);
         if (lanes>0) Console.WriteLine($"    [C#] Restored {lanes} first vector components.");
         int receivers = JobReceivers.Repair(scriptsRoot,jobs);
