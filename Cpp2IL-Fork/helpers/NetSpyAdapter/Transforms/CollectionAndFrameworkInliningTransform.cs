@@ -588,8 +588,8 @@ namespace NetSpyAdapter.Transforms
             {
                 if (kept.Parent != null)
                 {
-                    kept.Remove();
-                    stmts[start].Parent.InsertChildBefore(stmts[start], kept, BlockStatement.StatementRole);
+                    // The cleanup loop removes the original nodes by identity. Insert a clone.
+                    stmts[start].Parent.InsertChildBefore(stmts[start], kept.Clone(), BlockStatement.StatementRole);
                 }
             }
 

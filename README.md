@@ -27,6 +27,14 @@
 
 ---
 
+## 9.7.0 IL2CPP 方法体和 Unity 运行库
+
+- 修正内联 List.Add 的语句移动。旧转换器清理原语句时也删掉了移动后的表达式，导致列表元素计算丢失。无法直接还原为 Add 的分量写入会在 Unity Mono 下使用程序集内的 AshuraMonoList 辅助类，保留旧写入下标。它使用反射访问 List 的内部字段，有额外开销，未验证裁剪后的 IL2CPP 重打包。
+- 根据字段类型和编译器生成标记恢复实例事件的原子订阅与取消订阅，保留原有回调字段。修复 Bounds 分量写回和部分 Unity 值类型字段访问。恢复部分编译器生成属性、构造器赋值、值类型初始化和 SWIG 包装器的空指针分支。保留无法解析的调用和内存读写标记。通过编译不代表恢复了原始行为。
+- 默认保留 SDK 模式下，按源码指纹匹配 [DOTween 和 DOTween46 1.1.595](https://github.com/Demigiant/dotween/tree/v1.1.595)、[UniTask 和 Addressables 扩展 2.5.10](https://github.com/Cysharp/UniTask/tree/2.5.10)、[QRCoder 1.4.3](https://github.com/codebude/QRCoder/tree/v1.4.3) 的 PNG 相关源码及 [UnityDebugSheet 1.5.4](https://github.com/haruma-k/UnityDebugSheet/tree/1.5.4) 核心运行库，以及 [Zenject 9.2.0](https://github.com/modesttree/Zenject/tree/9.2.0) 的运行库源码。归档包含许可文件，DOTween 保留上游源码和说明，UniTask.Addressables 与 QRCoder 添加对应的编译条件。兼容版本不保证与打包前完全相同。
+- 对特定导出清单，核对 APK 元数据、脚本路径和本机缓存源码的 SHA-256 后恢复 Burst、Collections、Input System、UGUI、TextMeshPro 和 Barracuda 核心及 BurstBLAS。UGUI 从环境变量 `UNITY_EDITOR_PATH` 指定的 Unity.exe 或 Unity Hub 登记的 2022.3 编辑器读取。缓存缺失、校验不符或组件无法匹配会跳过。保留同名唯一脚本的 GUID，文件合并、同名或改名仍需检查场景引用。
+- [Unity 独立运行库验证](tests/LibraryCheck/README.md)。完整工程仍有未解析的原生调用和 C# 编译错误。
+
 ## 9.6.0 方法体与第三方运行库
 
 - 默认保留 SDK 的转换对 UniRx 和 Google.Protobuf 按相对路径和规范化内容计算 SHA-256。仅已验证的整组指纹启用兼容源码。兼容版本不代表原应用使用的确切版本。

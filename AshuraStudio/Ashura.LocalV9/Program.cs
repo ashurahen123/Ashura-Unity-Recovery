@@ -305,8 +305,14 @@ static ConversionResult ConvertSingleTarget(
         AndroidPackageSet.RestoreStreaming(androidData, projectRoot, msg => logger.Step("5/5", msg));
         AndroidPlayerSettings.Restore(projectRoot, loadPaths);
         BurstUnsafeLibrary.Package[] verified = [];
+        CachedUnityRuntime.Package[] compatible = [];
         NativeScriptRecovery.Restore(projectRoot, loadPaths, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); },
-            metadata => { if (keepSdks) verified = BurstUnsafeLibrary.Identify(metadata); });
+            metadata =>
+            {
+                if (!keepSdks) return;
+                verified = BurstUnsafeLibrary.Identify(metadata);
+                compatible = CachedUnityRuntime.Identify(metadata);
+            });
         foreach (var library in verified) BurstUnsafeLibrary.Restore(projectRoot, library, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
         if (keepSdks)
             EditorLibraryPackages.Restore(projectRoot, msg => { Console.WriteLine(msg); logger.EmitTelemetry(msg); });
@@ -316,11 +322,22 @@ static ConversionResult ConvertSingleTarget(
         int repaired = RecoveredSyntax.Repair(Path.Combine(projectRoot, "Assets", "Scripts"));
         if (repaired != 0) Console.WriteLine($"    [C#] 修正 {repaired} 个文件中的声明或委托语法。");
         string scriptsRoot = Path.Combine(projectRoot, "Assets", "Scripts");
-        if (keepSdks) ManagedRuntime.Restore(scriptsRoot, scriptsRoot, Console.WriteLine);
+        if (keepSdks) ManagedRuntime.Restore(scriptsRoot, scriptsRoot, Console.WriteLine, phase: 0);
         int bodies = RecoveredSyntax.RepairBodies(scriptsRoot);
         if (bodies > 0) Console.WriteLine($"    [C#] Recovered List.Add or parameter captures in {bodies} files.");
+        if (keepSdks) ManagedRuntime.Restore(scriptsRoot, scriptsRoot, Console.WriteLine, phase: 1);
+        if (keepSdks) CachedUnityRuntime.Install(scriptsRoot, compatible, Console.WriteLine);
         int split = RegisterReuse.Repair(scriptsRoot);
         if (split > 0) Console.WriteLine($"    [C#] Split reused scalar registers in {split} files.");
+        int listFiles = SplitList.Repair(scriptsRoot);
+        if (listFiles > 0) Console.WriteLine($"    [C#] Mono List adapter for split operations in {listFiles} files.");
+        if (keepSdks) ManagedRuntime.Restore(scriptsRoot, scriptsRoot, Console.WriteLine, phase: 2);
+        int valueFiles = NativeValueRepair.Repair(scriptsRoot);
+        if (valueFiles > 0) Console.WriteLine($"    [C#] SWIG pointer and struct initialization fixes in {valueFiles} files.");
+        int eventCount = DelegateRecovery.Restore(scriptsRoot);
+        if (eventCount > 0) Console.WriteLine($"    [C#] Recovered {eventCount} instance event pairs.");
+        int unityFields = UnityFieldAccess.Repair(scriptsRoot);
+        if (unityFields > 0) Console.WriteLine($"    [C#] Restored public Unity properties in {unityFields} files.");
         var audit = ScriptAudit.Read(Path.Combine(projectRoot, "Assets", "Scripts"));
         string auditSummary = audit.Describe();
         string? outZipPath = makeZip ? outputProjectDir + ".zip" : null;
